@@ -81,7 +81,12 @@ function configure() {
   $('db').textContent = threshold + ' дБ';
   $('threshold').style.setProperty('--pos', (threshold + 65) * 2 + '%');
   $('meterBar').querySelector('b').style.left = ((threshold + 75) / 75) * 100 + '%';
-  worklet?.port.postMessage({ threshold, channel: val('channel') });
+  const demo = session?.demo;
+  worklet?.port.postMessage({
+    threshold: demo ? -40 : threshold,
+    channel: demo ? 0 : val('channel'),
+    step: session?.round?.step,
+  });
 }
 function updateLevel(peak) {
   const db = 20 * Math.log10(Math.max(peak, 0.00001));
@@ -250,8 +255,8 @@ function stop(text) {
     $('phase').textContent = 'Интервал между ударами';
     $('delta').textContent = '—';
   }
+  if (current?.round) configure();
   if (current?.demo) {
-    configure();
     $('detected').textContent = 'Атак · 0';
     attacks = 0;
   }
@@ -311,7 +316,7 @@ async function run(kind) {
     const beat = 60 / bpm;
     const round = new Round({ start: first + beat * 4, bpm, division, bars, delay });
     session = { round, demo, first, beat, bars, division, end: round.end, leaks: new Set() };
-    if (demo) worklet.port.postMessage({ threshold: -40, channel: 0 });
+    configure();
     const label = demo ? 'Пример' : 'Чистый вход';
     session.aligned = demo || correction === 'manual' || correction === 'measured';
     showMode(session.aligned);

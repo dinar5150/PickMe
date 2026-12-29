@@ -54,7 +54,8 @@ class Spectrum {
 class AttackDetector {
   constructor(rate) {
     this.size = Math.round(rate * 0.002);
-    this.lockout = Math.round(rate * 0.055);
+    this.rate = rate;
+    this.setStep();
     this.last = -Infinity;
     this.maxRms = this.count = this.power = this.level = 0;
     this.spectrum = new Spectrum(rate);
@@ -62,15 +63,53 @@ class AttackDetector {
     this.index = this.baseline = this.peak = 0;
     this.levels = new Float32Array(10);
     this.cursor = 0;
-    this.wait = Math.round(rate * 0.048);
+    this.fastWait = Math.round(rate * 0.024);
+    this.firstWait = Math.round(rate * 0.048);
+  }
+  // At fast subdivisions, leave room for a slightly early next pick.
+  setStep(seconds = Infinity) {
+    this.lockout = Math.round(this.rate * Math.max(0.038, Math.min(0.055, seconds * 0.55)));
+  }
+  // Backtrack inside the FFT ring, using half-millisecond blocks.
+  // Require a marked rise over both the local background and the input floor.
+  refine(center, floor) {
+    const { samples, pos, n } = this.spectrum;
+    const width = Math.round(this.rate * 0.0005);
+    let previous = samples[pos],
+      sum = 0,
+      best = 0,
+      onset = center;
+    let background = 0;
+    for (let j = 1; j < n; j++) {
+      const current = samples[(pos + j) & (n - 1)];
+      const delta = current - previous;
+      previous = current;
+      sum += delta * delta;
+      if (j % width !== 0) continue;
+      const offset = j - width - n / 2;
+      if (
+        Math.abs(offset) <= 0.004 * this.rate &&
+        sum > best &&
+        sum > background * 5 &&
+        sum > width * floor * floor * 0.0025
+      ) {
+        best = sum;
+        onset = center + offset;
+      }
+      background = Math.max(sum, background * 0.85);
+      sum = 0;
+    }
+    return Math.max(0, onset);
   }
   // Positive log spectral flux against a short history of the ringing string.
-  flux(floor) {
+  flux(floor, quiet) {
     const fft = this.spectrum;
     fft.transform();
     const h = this.history,
       k = this.index;
-    const gain = 4 / (fft.n * Math.max(floor * 0.1, this.level * 0.02, 0.00045));
+    // Increase sensitivity during decay without lowering the user’s RMS floor.
+    const scale = quiet ? 0.5 : 1;
+    const gain = 4 / (fft.n * Math.max(floor * 0.1, scale * this.level * 0.02, scale * 0.00045));
     let sum = 0;
     for (let i = 1; i <= fft.bins; i++) {
       const magnitude = Math.sqrt(fft.real[i] ** 2 + fft.imag[i] ** 2);
@@ -92,11 +131,10 @@ class AttackDetector {
     const previousLevel = this.levels[this.cursor];
     this.levels[this.cursor] = this.level;
     this.cursor = (this.cursor + 1) % this.levels.length;
-    const score = this.flux(floor);
+    const score = this.flux(floor, this.level < previousLevel * 0.75);
     const threshold = Math.max(6, this.baseline * 3);
     this.baseline += 0.045 * (Math.min(score, threshold) - this.baseline);
-    // A pick may first damp the ringing string. Prefer the strongest sustained attack
-    // in the next 48 ms, retaining its original timestamp for scoring.
+    // The middle of the FFT window is the time of this analysis frame.
     const center = frame + 1 - this.spectrum.n / 2;
     // A quieter pick can have less than half the previous level. Keep it
     // if the new sound persists. Let a fresh attack replace a quiet candidate.
@@ -117,7 +155,7 @@ class AttackDetector {
     if (this.peak && center >= this.deadline) {
       this.peak = 0;
       this.last = this.at;
-      return this.at;
+      return this.onset;
     }
     if (
       center < 0 ||
@@ -127,11 +165,18 @@ class AttackDetector {
     )
       return;
     if (this.level < floor || rms < previousLevel * 0.12) return;
-    if (!this.peak) this.deadline = center + this.wait;
+    if (!this.peak) {
+      // After a rest the pick can touch the string well before it rings.
+      // Within a run, confirm sooner to avoid merging successive strokes.
+      const afterRest = center - this.last > this.rate * 0.32;
+      this.deadline = center + (afterRest ? this.firstWait : this.fastWait);
+    }
     this.before = previousLevel;
     this.tail = this.sustain = 0;
     this.quiet = false;
+    // Keep peak age and lockout on the analysis clock. Only refine the reported time.
     this.at = center;
+    this.onset = this.refine(center, floor);
     this.peak = score;
   }
 }
@@ -152,6 +197,7 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
           this.floor = 10 ** (data.threshold / 20);
           if (this.channel !== data.channel) this.detector = new AttackDetector(sampleRate);
           this.channel = data.channel;
+          this.detector.setStep(data.step);
         };
       }
       process([input]) {

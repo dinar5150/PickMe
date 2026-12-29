@@ -69,6 +69,38 @@ for (const rate of [44100, 48000]) {
   }
 }
 
+// Pick contact before an isolated note should not become an early hit.
+// In a run at 180 BPM, an early sixteenth can be less than 55 ms away.
+function checkPickTiming(rate, times, contact) {
+  const detector = new Detector(rate);
+  detector.setStep(60 / 180 / 4);
+  const hits = [];
+  for (let frame = 0; frame < rate; frame++) {
+    let sample = 0;
+    for (const time of times) {
+      const age = frame / rate - time;
+      if (age >= 0) sample += 0.15 * Math.sin(2 * Math.PI * 660 * age) * Math.exp(-age * 55);
+      if (contact && age >= -0.032 && age < 0) {
+        const touch = age + 0.032;
+        sample += 0.006 * Math.sin(2 * Math.PI * 300 * touch) * Math.exp(-touch * 140);
+      }
+    }
+    const at = detector.push(sample, frame, 0.00316);
+    if (at !== undefined) hits.push({ time: at / rate, lag: (frame - at) / rate });
+  }
+  assert.equal(hits.length, times.length);
+  hits.forEach(({ time, lag }, i) => {
+    assert.ok(Math.abs(time - times[i]) < 0.003);
+    if (i && !contact) assert.ok(lag < 0.04);
+  });
+  detector.setStep();
+  assert.equal(detector.lockout, Math.round(rate * 0.055));
+}
+for (const rate of [44100, 48000]) {
+  checkPickTiming(rate, [0.2, 0.7], true);
+  checkPickTiming(rate, [0.2, 0.25, 0.365, 0.448, 0.531, 0.615], false);
+}
+
 // A sharp cutoff must not replace the onset within the peak search window.
 for (const rate of [44100, 48000]) {
   const detector = new Detector(rate);
