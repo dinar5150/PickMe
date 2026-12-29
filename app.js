@@ -12,8 +12,7 @@ const paths = {
   play:'M6 4v16l13-8z', pause:'M6 5h4v14H6zM15 5h4v14h-4z',
   arrow:'M5 19 19 5M6 5h13v13',
   music:'M9 17V5l12-3v13M9 17a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0M21 15a3.5 3 0 1 1-7 0 3.5 3 0 1 1 7 0',
-  layers:'M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5',
-  tune:'M3 7h3m4 0h11M3 17h11m4 0h3M6 4h4v6H6zM14 14h4v6h-4z'
+  download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5'
 };
 function icon(name,size=19){
   const fill = ['play','pause'].includes(name) ? 'currentColor':'none';
@@ -23,17 +22,15 @@ document.querySelectorAll('[data-icon]').forEach(x=>x.insertAdjacentHTML('afterb
 const resources = [
  ['MVSEP','Разделение на стемы','mvsep.com/en','gap','#e0f9bc'],
  ['Songsterr','Табы для гитары','www.songsterr.com','music','#dfddff'],
- ['Tone3000','Профили усилителей','www.tone3000.com','tune','#ffe0c5'],
- ['Soundslice','Разбор партий','www.soundslice.com','layers','#cdeff7'],
- ['Moises','Минусовки и микшер','moises.ai','gap','#ffdfeb'],
- ['Valeton','Прошивки и редакторы','www.valeton.net','tune','#ececd8']
+ ['Скачать табы','Songsterr Downloader · GP и MIDI','www.songsterr-downloader.com/','download','#ffe0c5']
 ];
 function navigate(){
   const all = location.hash === '#resources';
-  $('practice').hidden = $('more').hidden = all;
+  $('practice').hidden = all;
+  $('more').hidden = all || resources.length <= 3;
   document.querySelectorAll('nav a').forEach(a=>a.classList.toggle('active',a.hash===(all?'#resources':'#practice')));
-  $('links').innerHTML = resources.slice(0,all?6:3).map(([name,desc,url,i,color])=>
-    `<a href="https://${url}" target="_blank" rel="noopener noreferrer"><i style="background:${color}">${icon(i,25)}</i><span><b>${name}</b>${desc}</span>${icon('arrow',17)}</a>`).join('');
+  $('links').innerHTML = (all ? resources : resources.slice(0,3)).map(([name,desc,url,i,color])=>
+    `<a href="https://${url}" title="Внешний сайт · ${url}" target="_blank" rel="noopener noreferrer"><i style="background:${color}">${icon(i,25)}</i><span><b>${name}</b>${desc}</span>${icon('arrow',17)}</a>`).join('');
   window.scrollTo(0,0);
 }
 window.addEventListener('hashchange',navigate);
