@@ -95,29 +95,42 @@ class AttackDetector {
     const score = this.flux(floor);
     const threshold = Math.max(6, this.baseline * 3);
     this.baseline += 0.045 * (Math.min(score, threshold) - this.baseline);
-    // A pick may first damp the ringing string. Prefer the strongest transient
+    // A pick may first damp the ringing string. Prefer the strongest sustained attack
     // in the next 48 ms, retaining its original timestamp for scoring.
     const center = frame + 1 - this.spectrum.n / 2;
-    // A release can be bright for a few ms, then drop well below sustain.
-    if (this.peak && center - this.at <= 4 * this.size) this.tail = Math.max(this.tail, rms);
-    if (
-      this.peak &&
-      center - this.at >= 5 * this.size &&
-      center - this.at < 8 * this.size &&
-      (this.level < this.before * 0.46 || this.tail < this.before * 0.12)
-    )
-      this.peak = 0;
+    // A quieter pick can have less than half the previous level. Keep it
+    // if the new sound persists. Let a fresh attack replace a quiet candidate.
+    if (this.peak) {
+      const age = center - this.at;
+      if (age <= 4 * this.size) this.tail = Math.max(this.tail, rms);
+      else if (age >= 7 * this.size && age <= 12 * this.size)
+        this.sustain = Math.max(this.sustain, rms);
+      if (age === 7 * this.size && this.level < this.before * 0.46) this.quiet = true;
+      if (
+        age === 12 * this.size &&
+        (this.tail < this.before * 0.12 ||
+          (this.quiet &&
+            this.sustain < Math.max(this.before * 0.15, this.tail * 0.7, floor * 0.55)))
+      )
+        this.peak = 0;
+    }
     if (this.peak && center >= this.deadline) {
       this.peak = 0;
       this.last = this.at;
       return this.at;
     }
-    if (center < 0 || center - this.last <= this.lockout || score < threshold || score <= this.peak)
+    if (
+      center < 0 ||
+      center - this.last <= this.lockout ||
+      score < threshold ||
+      score <= (this.quiet ? 0 : this.peak)
+    )
       return;
     if (this.level < floor || rms < previousLevel * 0.12) return;
     if (!this.peak) this.deadline = center + this.wait;
     this.before = previousLevel;
-    this.tail = 0;
+    this.tail = this.sustain = 0;
+    this.quiet = false;
     this.at = center;
     this.peak = score;
   }

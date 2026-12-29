@@ -51,6 +51,24 @@ for (const rate of [44100, 48000]) {
   }
 }
 
+// A quiet re-pick can be more than 12 dB below the ringing note.
+for (const rate of [44100, 48000]) {
+  for (const frequency of [82.41, 220, 329.63]) {
+    const detector = new Detector(rate);
+    const hits = [];
+    for (let frame = 0; frame < rate * 2; frame++) {
+      const elapsed = frame / rate;
+      const phase = 2 * Math.PI * frequency * (elapsed % 0.25);
+      const level = Math.floor(elapsed * 4) % 2 ? 0.03 : 0.13;
+      const wave = Math.sin(phase) + 0.35 * Math.sin(2 * phase) + 0.17 * Math.sin(5 * phase);
+      const onset = detector.push(level * wave, frame, 0.01);
+      if (onset !== undefined) hits.push(onset / rate);
+    }
+    assert.equal(hits.length, 8);
+    hits.forEach((time, i) => assert.ok(Math.abs(time - i * 0.25) < 0.004));
+  }
+}
+
 // A sharp cutoff must not replace the onset within the peak search window.
 for (const rate of [44100, 48000]) {
   const detector = new Detector(rate);
