@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Riffroom · Тайминг</title>
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="timing/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <a class="brand" href="./#practice"
+          ><svg width="37" height="38" viewBox="0 0 40 40">
+            <path fill="#20261f" d="M3 9Q5 1 20 2T37 10Q38 22 24 36Q20 40 16 36Q1 20 3 9" />
+            <path
+              stroke="#c3ff65"
+              stroke-width="2.7"
+              stroke-linecap="round"
+              d="M11 16v3m6-9v15m6-12v9m6-8v3"
+            /></svg
+          >Riffroom</a
+        >
+        <nav aria-label="Разделы">
+          <a href="./#practice">Практика</a><a href="timing.html" aria-current="page">Тайминг</a
+          ><a href="./#resources">Ресурсы</a>
+        </nav>
+        <div class="volume">
+          <button id="mute" aria-label="Выключить звук" data-icon="sound"></button
+          ><input
+            id="volume"
+            aria-label="Общая громкость"
+            type="range"
+            min="0"
+            max="100"
+            value="65"
+          /><button id="theme" aria-label="Сменить тему">
+            <span class="sun" data-icon="sun"></span><span class="moon" data-icon="moon"></span>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="heading">
+        <h1>Тайминг</h1>
+        <button id="demo" data-icon="play">Показать пример</button>
+      </div>
+      <div class="grid">
+        <section class="deck" aria-label="Точность игры">
+          <div class="top">
+            <span id="status" role="status">Ожидание</span><span id="counter">4/4</span>
+          </div>
+          <div class="readout">
+            <div id="phase">Отклонение от клика</div>
+            <div id="delta">—</div>
+          </div>
+          <div class="ruler">
+            <div class="labels"><span>Раньше</span><b>В долю</b><span>Позже</span></div>
+            <div id="scale">
+              <div id="zone"></div>
+              <div id="dots"></div>
+            </div>
+            <div class="labels"><span>−100 мс</span><span>0</span><span>+100 мс</span></div>
+          </div>
+          <div id="beats" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <div id="advice">
+            Выберите вход звуковой карты. После такта отсчёта играйте по одному удару на каждый
+            клик.
+          </div>
+          <button id="play" data-icon="play">Подключить</button>
+        </section>
+        <aside aria-label="Настройки тренировки">
+          <div class="line">
+            <strong>Вход</strong><button id="disconnect" hidden>Отключить</button>
+          </div>
+          <div class="routes">
+            <button data-profile="di" aria-pressed="true">Чистый вход</button
+            ><button data-profile="vst" aria-pressed="false">После VST</button>
+          </div>
+          <p id="routeInfo">
+            Слушайте VST в DAW. Здесь выберите вход карты с гитарой без эффектов.
+          </p>
+          <div class="pair input-row">
+            <label
+              >Устройство<select id="device">
+                <option value="">По умолчанию</option>
+              </select></label
+            >
+            <label
+              >Канал<select id="channel">
+                <option value="0">L / Моно</option>
+                <option value="1">R</option>
+              </select></label
+            >
+          </div>
+          <div id="meterBar"><i></i><b></b></div>
+          <div class="line">
+            <span id="level">Нет сигнала</span><span id="detected">Атак · 0</span>
+          </div>
+          <label class="threshold"
+            >Порог<input type="range" min="-65" max="-15" value="-40" id="threshold" /><output
+              for="threshold"
+              id="db"
+            ></output
+          ></label>
+          <hr />
+          <strong>Упражнение</strong>
+          <div class="pair pattern">
+            <label>BPM<input type="number" id="bpmInput" min="40" max="180" value="90" /></label>
+            <label
+              >Деление<select id="division">
+                <option value="1">Четверти</option>
+                <option value="2">Восьмые</option>
+                <option value="3">Триоли</option>
+                <option value="4">16-е</option>
+              </select></label
+            >
+            <label
+              >Такты<select id="bars">
+                <option>4</option>
+                <option selected>8</option>
+                <option>16</option>
+                <option>32</option>
+              </select></label
+            >
+          </div>
+          <div class="pair correction">
+            <label
+              >Задержка, мс<input type="number" id="delay" min="0" max="400" value="0"
+            /></label>
+            <button id="calibrate" disabled>Измерить</button>
+          </div>
+          <p id="calInfo">Без поправки на задержку ориентируйтесь на разброс ударов.</p>
+        </aside>
+      </div>
+      <section class="results">
+        <div class="line">
+          <h2>Результат</h2>
+          <span id="source"></span>
+        </div>
+        <div class="stats">
+          <div>В пределах ±25 мс<b id="accurate">—</b></div>
+          <div>Смещение<b id="mean">—</b></div>
+          <div>Разброс<b id="spread">—</b></div>
+          <div>Пропуски<b id="missed">—</b></div>
+          <div>Лишние атаки<b id="extra">—</b></div>
+        </div>
+        <div id="history" hidden>
+          <div class="line">
+            <span>Удары по порядку</span><span>Выше — позже · ниже — раньше</span>
+          </div>
+          <div id="plot"></div>
+        </div>
+        <p id="note">
+          Смещение показывает, насколько в среднем атаки опережают клик или отстают. Чем меньше
+          разброс, тем ровнее игра.
+        </p>
+      </section>
+      <details class="help">
+        <summary>Как настроить гитару и задержку?</summary>
+        <p>
+          Выберите USB-интерфейс и канал с чистым сигналом (DI). Если гитара в Input 2 стереопары,
+          выберите R. Слушайте свой пресет через DAW. Если драйвер занят, проверьте, поддерживает ли
+          он одновременный доступ из DAW и браузера. Для микрофона используйте наушники, чтобы клик
+          не попал во вход. Браузер может запросить доступ к микрофону и для USB.
+        </p>
+        <p>
+          <b>После VST.</b> Отправьте копию гитарной дорожки после усилителя и кабинета на отдельный
+          вход loopback карты или виртуальный кабель. Например, если DAW видит
+          <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener noreferrer"
+            >VB-CABLE</a
+          >, направьте посыл на CABLE Input, а здесь выберите CABLE Output. Основной выход браузера
+          оставьте на наушниках. Не отправляйте в этот канал мастер, минус или клик. Если возможно,
+          берите сигнал до дилея и реверберации.
+        </p>
+        <p>
+          Сыграйте несколько коротких нот на одной струне. Счётчик атак должен увеличиваться на один
+          за удар. Если ноты теряются, сдвиньте порог влево. Если слышны струны и есть лишние
+          срабатывания — вправо. Для первых подходов подойдут приглушённые восьмые без перегруза,
+          дилея и легато.
+        </p>
+        <p>
+          Для автоматической проверки нужен возврат звука с выхода на вход. Для микрофона поднесите
+          наушник к нему и нажмите «Измерить». Для интерфейса используйте его loopback, если он
+          доступен. Во время шести щелчков не играйте. Затем уберите наушник от микрофона или
+          выключите loopback. Измеряйте заново при смене тракта. Если тестовый сигнал не проходит
+          через VST, измерение не учитывает его задержку. Для тракта без возврата укажите известную
+          суммарную задержку вручную или оценивайте разброс.
+        </p>
+        <p>
+          Вход анализируется локально, запись не сохраняется. «Стоп» завершает подход, «Отключить»
+          освобождает вход. При уходе со страницы вход отключается.
+        </p>
+      </details>
+    </main>
+    <script src="icons.js"></script>
+    <script src="timing/score.js"></script>
+    <script src="timing/app.js"></script>
+  </body>
+</html>

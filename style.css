@@ -734,3 +734,8 @@ input[type='checkbox']:disabled {
     min-height: 42px;
   }
 }
+@media (max-width: 830px) {
+  nav {
+    gap: 19px;
+  }
+}
