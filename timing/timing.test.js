@@ -101,6 +101,37 @@ for (const rate of [44100, 48000]) {
   checkPickTiming(rate, [0.2, 0.25, 0.365, 0.448, 0.531, 0.615], false);
 }
 
+// Sweep an attack across FFT hop boundaries. The acoustic onset is known in
+// samples and deliberately unrelated to any click grid.
+function checkOnsetPrecision(rate) {
+  const hop = Math.round(rate * 0.002);
+  const errors = [];
+  for (let shift = 0; shift < hop; shift += 7) {
+    const detector = new Detector(rate);
+    const start = Math.round(rate * 0.084) + shift;
+    const hits = [];
+    for (let i = 0; i < start + rate * 0.12; i++) {
+      const t = (i - start) / rate;
+      const phase = 2 * Math.PI * 110 * t;
+      const x =
+        t < 0
+          ? 0
+          : 0.13 *
+            (Math.sin(phase) +
+              0.23 * Math.sin(3 * phase) +
+              0.18 * Math.sin(6 * phase) +
+              0.06 * Math.sin(11 * phase));
+      const hit = detector.push(x, i, 0.00316);
+      if (hit !== undefined) hits.push(hit);
+    }
+    assert.equal(hits.length, 1);
+    errors.push((hits[0] - start) / rate);
+  }
+  assert.ok(Math.max(...errors.map(Math.abs)) < 0.0004);
+  assert.ok(Math.max(...errors) - Math.min(...errors) < 0.0002);
+}
+for (const rate of [44100, 48000, 96000]) checkOnsetPrecision(rate);
+
 // A sharp cutoff must not replace the onset within the peak search window.
 for (const rate of [44100, 48000]) {
   const detector = new Detector(rate);

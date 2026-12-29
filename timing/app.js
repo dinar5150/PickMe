@@ -516,8 +516,8 @@ function progress(now, rms) {
     }
     $('counter').textContent = 'Такт ' + Math.min(s.bars, Math.floor(index / 4)) + ' / ' + s.bars;
   }
-  // Wait for the spectral peak search before marking a target as missed.
-  const scoredThrough = now - 0.065;
+  // Allow for peak confirmation (48 ms), FFT centering and onset backtracking.
+  const scoredThrough = now - 0.08;
   const stats = report(s, scoredThrough);
   if (scoredThrough < s.end) return;
   stop();

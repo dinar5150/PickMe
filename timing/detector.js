@@ -55,6 +55,8 @@ class AttackDetector {
   constructor(rate) {
     this.size = Math.round(rate * 0.002);
     this.rate = rate;
+    // Store enough history for peak confirmation, search and envelope warmup.
+    this.raw = new Float32Array(2 ** Math.ceil(Math.log2(rate * 0.115)));
     this.setStep();
     this.last = -Infinity;
     this.maxRms = this.count = this.power = this.level = 0;
@@ -101,6 +103,40 @@ class AttackDetector {
     }
     return Math.max(0, onset);
   }
+  // Locate the attack between FFT hops. A pick produces a sharp change in slope
+  // even when a previous note is still ringing. No tempo or click time is used.
+  localize(frame, floor) {
+    const samples = this.raw;
+    const mask = samples.length - 1;
+    const width = Math.round(this.rate * 0.0004);
+    const radius = Math.round(this.rate * 0.014);
+    const start = Math.max(2, this.onset - radius);
+    const end = Math.min(frame - width, this.onset + radius);
+    const noise = floor * floor * 0.00015;
+    let fast = 0,
+      slow = 0,
+      best = 6,
+      result = this.onset;
+    // Warm up both envelopes before comparing the 0.4 ms and 6.4 ms energies.
+    for (let i = Math.max(2, start - 24 * width); i <= end; i++) {
+      const current = samples[i & mask];
+      const previous = samples[(i - 1) & mask];
+      const slope = current - previous;
+      const curvature = slope - (previous - samples[(i - 2) & mask]);
+      const energy = slope * slope + 100 * curvature * curvature;
+      fast += (energy - fast) / width;
+      slow += (energy - slow) / (16 * width);
+      if (i < start) continue;
+      const contrast = fast / (slow + noise);
+      if (contrast > best) {
+        best = contrast;
+        result = i - Math.round(width * 0.4);
+      }
+    }
+    // A soft attack without a clear edge keeps its original estimate.
+    return Math.max(0, result);
+  }
+
   // Positive log spectral flux against a short history of the ringing string.
   flux(floor, quiet) {
     const fft = this.spectrum;
@@ -121,6 +157,7 @@ class AttackDetector {
     return sum;
   }
   push(sample, frame, floor) {
+    this.raw[frame & (this.raw.length - 1)] = sample;
     this.spectrum.append(sample);
     this.power += sample * sample;
     if (++this.count < this.size) return;
@@ -155,7 +192,7 @@ class AttackDetector {
     if (this.peak && center >= this.deadline) {
       this.peak = 0;
       this.last = this.at;
-      return this.onset;
+      return this.localize(frame, floor);
     }
     if (
       center < 0 ||
