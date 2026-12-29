@@ -5,21 +5,20 @@ class AttackDetector {
     this.size = Math.round(rate * 0.002);
     this.lockout = Math.round(rate * 0.055);
     this.last = -Infinity;
+    this.maxRms = 0;
     this.previous = this.count = this.power = this.high = this.envelope = 0;
   }
-  push(sample, frame, floor, processed = false) {
+  push(sample, frame, floor) {
     const diff = sample - this.previous;
     this.previous = sample;
     this.power += sample * sample;
     this.high += diff * diff;
     if (++this.count < this.size) return;
     const rms = Math.sqrt(this.power / this.size);
-    const energy = rms + (processed ? 8 : 3) * Math.sqrt(this.high / this.size);
+    this.maxRms = Math.max(this.maxRms, rms);
+    const energy = rms + 3 * Math.sqrt(this.high / this.size);
     this.power = this.high = this.count = 0;
-    const attack =
-      rms > floor &&
-      energy > (processed ? 1.48 : 1.85) * this.envelope &&
-      frame - this.last > this.lockout;
+    const attack = rms > floor && energy > 1.85 * this.envelope && frame - this.last > this.lockout;
     this.envelope = Math.max(energy, this.envelope * 0.94);
     if (attack) {
       this.last = frame;
@@ -43,7 +42,6 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
         this.port.onmessage = ({ data }) => {
           this.floor = 10 ** (data.threshold / 20);
           this.channel = data.channel;
-          this.processed = data.processed;
         };
       }
       process([input]) {
@@ -51,21 +49,18 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
         if (samples) {
           for (let i = 0; i < samples.length; i++) {
             this.peak = Math.max(this.peak, Math.abs(samples[i]));
-            const frame = this.detector.push(
-              samples[i],
-              currentFrame + i,
-              this.floor,
-              this.processed,
-            );
+            const frame = this.detector.push(samples[i], currentFrame + i, this.floor);
             if (frame !== undefined) this.port.postMessage({ attack: frame / sampleRate });
           }
         }
         if (currentFrame >= this.report) {
           this.port.postMessage({
             peak: this.peak,
+            rms: this.detector.maxRms,
             channels: input.length,
             time: currentFrame / sampleRate,
           });
+          this.detector.maxRms = 0;
           this.report = currentFrame + sampleRate / 20;
           this.peak = 0;
         }

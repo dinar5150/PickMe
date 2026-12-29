@@ -50,9 +50,23 @@ with sync_playwright() as pw:
    returnPath.delayTime.value=.065;
    master.connect(returnPath);returnPath.connect(inputBus)
  }""")
-    p.click("[data-profile=vst]")
+
     p.click("#play")
     p.wait_for_function("!!stream && channelCount>0")
+    p.evaluate("""() => {
+      window.hum=ctx.createOscillator(); const gain=ctx.createGain();
+      gain.gain.value=.002;hum.connect(gain).connect(inputBus);hum.start();
+    }""")
+    p.click("#autoFloor")
+    p.wait_for_function(
+        "document.querySelector('#status').textContent==='Порог настроен'"
+    )
+    assert -50 <= int(p.input_value("#threshold")) <= -40
+    p.evaluate("hum.stop()")
+    p.click("#latency summary")
+    for w in [320, 390, 731, 901, 1360]:
+        p.set_viewport_size(dict(width=w, height=900))
+        assert p.evaluate("document.documentElement.scrollWidth<=innerWidth"), w
     p.click("#calibrate")
     p.wait_for_function("document.querySelector('#status').textContent==='Измерено'")
     print("Loopback measured", p.input_value("#delay"), "ms")
@@ -79,6 +93,19 @@ with sync_playwright() as pw:
     assert p.inner_text("#missed") == "0"
     assert p.inner_text("#extra") == "0"
     assert abs(int(p.inner_text("#mean").split()[0]) - 16) < 9
+    p.fill("#delay", "48")
+    p.press("#delay", "Tab")
+    assert "Вручную" in p.inner_text("#mode")
+    p.click("#autoDelay")
+    p.click("#play")
+    p.wait_for_function("!!session?.round")
+    assert not p.is_visible("#absolute")
+    p.evaluate("""()=>{const r=session.round;for(let i=0;i<16;i++){
+        const osc=ctx.createOscillator(),t=r.start+i*r.step+.15;
+        osc.connect(inputBus);osc.start(t);osc.stop(t+.04);
+    }}""")
+    p.wait_for_function("document.querySelector('#status').textContent==='Готово'")
+    assert int(p.inner_text("#intervalError").split()[0]) < 9
     p.click("#disconnect")
     assert not errors, errors
     print("Browser training checks passed")

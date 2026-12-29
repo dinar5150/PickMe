@@ -5,7 +5,7 @@ let ctx,
   source,
   stream,
   session,
-  profile = 'di',
+  correction = 'none',
   pending = false;
 let attacks = 0,
   channelCount = 0,
@@ -27,8 +27,8 @@ function controls() {
     busy = !!session || pending;
   for (const id of ['device', 'channel', 'division', 'bars', 'bpmInput', 'delay', 'threshold'])
     $(id).disabled = busy;
-  document.querySelectorAll('[data-profile]').forEach((b) => (b.disabled = busy));
-  $('calibrate').disabled = !connected || busy;
+  for (const id of ['autoFloor', 'calibrate', 'autoDelay', 'delay'])
+    $(id).disabled = !connected || busy;
   $('disconnect').hidden = !connected;
   $('demo').disabled = busy || connected;
   $('play').disabled = pending;
@@ -40,16 +40,48 @@ function message(status, text) {
   $('status').textContent = status;
   $('advice').textContent = text;
 }
+function setDelay(kind, ms, info) {
+  correction = kind;
+  $('delay').value = ms;
+  const labels = { none: 'Без поправки', browser: 'Оценка', manual: 'Вручную', measured: 'Замер' };
+  $('mode').textContent = labels[kind] + (ms ? ' · ' + ms + ' мс' : '');
+  $('calInfo').textContent = info;
+}
 function resetDelay() {
-  $('delay').value = 0;
-  $('calInfo').textContent = 'Без поправки на задержку ориентируйтесь на разброс ударов.';
+  let ms = null;
+  if (stream) {
+    const hint = latencyHint(ctx, stream.getAudioTracks()[0].getSettings());
+    ms = hint.ms;
+    const names = ['Вход', 'обработка', 'выход'];
+    $('hardware').textContent =
+      hint.parts
+        .map((v, i) => names[i] + ' ' + (v === null ? '—' : v.toFixed(1) + ' мс'))
+        .join(' · ') +
+      ' · ' +
+      ctx.sampleRate +
+      ' Гц. Прочерк означает, что надёжной оценки нет.';
+  } else $('hardware').textContent = 'Подключите вход, чтобы увидеть данные браузера.';
+  if (ms)
+    setDelay(
+      'browser',
+      ms,
+      'Оценка браузера задаёт границы подхода. До калибровки показываем только ровность.',
+    );
+  else
+    setDelay(
+      'none',
+      0,
+      stream
+        ? 'Браузер не дал полной оценки. Ровность можно тренировать без поправки.'
+        : 'Можно начать без калибровки и проверить ровность игры.',
+    );
 }
 function configure() {
   const threshold = val('threshold');
   $('db').textContent = threshold + ' дБ';
   $('threshold').style.setProperty('--pos', (threshold + 65) * 2 + '%');
   $('meterBar').querySelector('b').style.left = ((threshold + 75) / 75) * 100 + '%';
-  worklet?.port.postMessage({ threshold, channel: val('channel'), processed: profile === 'vst' });
+  worklet?.port.postMessage({ threshold, channel: val('channel') });
 }
 function updateLevel(peak) {
   const db = 20 * Math.log10(Math.max(peak, 0.00001));
@@ -86,7 +118,7 @@ async function audio() {
             configure();
           }
         }
-        if (session) progress(data.time);
+        if (session) progress(data.time, data.rms);
       }
     };
     configure();
@@ -153,6 +185,7 @@ async function connect() {
       return;
     }
     stream = input;
+    resetDelay();
     stream.getAudioTracks()[0].onended = () => {
       stop('Вход отключён.');
       release();
@@ -213,6 +246,10 @@ function stop(text) {
   session = null;
   cancel();
   if (current?.round) report(current, ctx.currentTime);
+  if (current?.clicks || current?.noise) {
+    $('phase').textContent = 'Интервал между ударами';
+    $('delta').textContent = '—';
+  }
   if (current?.demo) {
     configure();
     $('detected').textContent = 'Атак · 0';
@@ -274,18 +311,26 @@ async function run(kind) {
     const beat = 60 / bpm;
     const round = new Round({ start: first + beat * 4, bpm, division, bars, delay });
     session = { round, demo, first, beat, bars, division, end: round.end, leaks: new Set() };
-    if (demo) worklet.port.postMessage({ threshold: -40, channel: 0, processed: false });
-    const label = demo ? 'Пример' : profile === 'di' ? 'Чистый вход' : 'После VST';
+    if (demo) worklet.port.postMessage({ threshold: -40, channel: 0 });
+    const label = demo ? 'Пример' : 'Чистый вход';
+    session.aligned = demo || correction === 'manual' || correction === 'measured';
+    showMode(session.aligned);
     $('source').textContent =
       label +
       ' · ' +
       bpm +
       ' BPM · ' +
       $('division').selectedOptions[0].textContent +
-      (demo ? '' : delay ? ' · поправка ' + delay + ' мс' : ' · без поправки');
+      (demo ? '' : session.aligned ? ' · ' + $('mode').textContent : ' · интервалы');
     $('phase').textContent = 'Приготовьтесь';
     $('history').hidden = false;
-    $('plot').replaceChildren(...round.slots.map(() => document.createElement('i')));
+    $('plot').replaceChildren(
+      ...round.slots.slice(session.aligned ? 0 : 1).map(() => {
+        const el = document.createElement('i');
+        el.className = 'miss';
+        return el;
+      }),
+    );
     for (let i = 0; i < 4; i++) click(first + i * beat, i === 0);
     round.slots.forEach((_, i) => {
       const at = round.start + i * round.step;
@@ -303,14 +348,14 @@ function onAttack(at) {
   if (!stream && !session?.demo) return;
   $('detected').textContent = 'Атак · ' + ++attacks;
   const s = session;
-  if (!s) return;
+  if (!s || s.noise) return;
   if (s.clicks) {
     s.hits.push(at);
     return;
   }
   const r = s.round;
-  if (at < r.start - r.window) {
-    const beat = Math.floor((at - s.first) / s.beat);
+  if (at < r.start + r.delay - r.window) {
+    const beat = Math.floor((at - s.first - r.delay) / s.beat);
     if (beat >= 0 && beat < 4) s.leaks.add(beat);
     if (s.leaks.size >= 3)
       stop(
@@ -318,9 +363,17 @@ function onAttack(at) {
       );
     return;
   }
-  const ms = r.hit(at);
+  if (at >= r.end) return;
+  const interval = r.record(at);
+  const ms = s.aligned ? r.hit(at) : interval;
+  if (ms === null || (!s.aligned && ms === undefined)) {
+    $('phase').textContent = 'Жду следующий удар';
+    $('delta').textContent = '—';
+    return;
+  }
   if (ms === undefined) return;
-  $('phase').textContent = Math.abs(ms) <= 25 ? 'В долю' : ms < 0 ? 'Раньше' : 'Позже';
+  $('phase').textContent =
+    $('legend').children[Math.abs(ms) <= 25 ? 1 : ms < 0 ? 0 : 2].textContent;
   $('delta').innerHTML = (Math.round(ms) > 0 ? '+' : '') + Math.round(ms) + '<small>мс</small>';
   const dot = document.createElement('i');
   dot.style.left = Math.max(0, Math.min(100, 50 + ms / 2)) + '%';
@@ -332,17 +385,45 @@ function onAttack(at) {
     .reverse()
     .forEach((d, i) => (d.style.opacity = 1 / (1 + i)));
 }
+function showMode(aligned) {
+  const labels = aligned ? ['Раньше', 'В долю', 'Позже'] : ['Короче', 'Ровно', 'Длиннее'];
+  labels.forEach((v, i) => ($('legend').children[i].textContent = v));
+  $('absolute').hidden = !aligned;
+  $('axis').textContent = aligned ? 'Удары' : 'Интервалы';
+  $('direction').textContent = aligned
+    ? 'Выше — позже · ниже — раньше'
+    : 'Выше — длиннее · ниже — короче';
+  $('note').textContent =
+    'Ошибка интервала — среднее отклонение от заданной длительности по модулю. Минус в сравнении конца с началом означает ускорение, плюс — замедление. Разница чётных и нечётных интервалов помогает заметить неравномерный переменный штрих. ' +
+    (aligned
+      ? 'Смещение и разброс считаются по ударам, совпавшим с сеткой.'
+      : 'Для сравнения с кликом измерьте задержку. × обозначает слишком длинный или короткий интервал.');
+}
 function report(s, time) {
-  const r = s.round,
-    stats = r.summary(time);
+  const r = s.round;
+  const relative = rhythm(r.intervals);
+  const duration = (v) => (v === null ? '—' : Math.round(v) + ' мс');
+  $('intervalError').textContent = duration(relative.error);
+  $('drift').textContent = format(relative.drift);
+  $('swing').textContent = duration(relative.swing);
+  if (!s.aligned) {
+    plot(r.intervals, () => true);
+    return relative;
+  }
+  const stats = r.summary(time);
   $('accurate').textContent = stats.accurate + ' / ' + (stats.hits + stats.missed);
   $('mean').textContent = format(stats.mean);
   $('spread').textContent = stats.spread === null ? '—' : Math.round(stats.spread) + ' мс';
   $('missed').textContent = stats.missed;
   $('extra').textContent = stats.extra;
-  r.slots.forEach((v, i) => {
+  plot(r.slots, (i) => time >= r.start + r.delay + i * r.step + r.window);
+  return stats;
+}
+function plot(values, expired) {
+  values.forEach((v, i) => {
+    if (!$('plot').children[i]) $('plot').append(document.createElement('i'));
     const el = $('plot').children[i];
-    const missed = v === null && time >= r.start + r.delay + i * r.step + r.window;
+    const missed = v === null && expired(i);
     const state = v === null ? (missed ? '×' : '') : format(v);
     if (el.dataset.state === state) return;
     el.dataset.state = state;
@@ -354,10 +435,34 @@ function report(s, time) {
       el.style.setProperty('--color', Math.abs(v) <= 25 ? '#79ba39' : '#e79051');
     }
   });
-  return stats;
 }
-function progress(now) {
+function progress(now, rms) {
   const s = session;
+  if (s.noise) {
+    if (now < s.start) return;
+    s.noise.push(rms);
+    $('delta').textContent = Math.max(0, s.end - now).toFixed(1) + ' с';
+    if (now < s.end) return;
+    const db = noiseThreshold(s.noise);
+    stop();
+    if (db === null) {
+      $('delta').textContent = '—';
+      message(
+        'Порог сохранён',
+        'Сигнал отсутствует или слишком громкий. Проверьте канал и повторите с заглушёнными струнами.',
+      );
+    } else {
+      $('threshold').value = db;
+      configure();
+      $('phase').textContent = 'Порог входа';
+      $('delta').textContent = db + ' дБ';
+      message(
+        'Порог настроен',
+        'Сыграйте несколько нот и проверьте, что счётчик растёт на один за удар.',
+      );
+    }
+    return;
+  }
   if (s.clicks) {
     if (now < s.end) return;
     const result = estimateDelay(s.clicks, s.hits);
@@ -369,10 +474,21 @@ function progress(now) {
       );
       return;
     }
-    $('delay').value = result;
-    $('delta').textContent = result + ' мс';
-    $('calInfo').textContent =
-      'Измерено по возврату кликов. Проверьте, что путь совпадает с гитарным.';
+    setDelay(
+      'measured',
+      result.ms,
+      'Совпало ' +
+        result.count +
+        ' из 6 · разброс ' +
+        result.jitter.toFixed(1) +
+        ' мс. ' +
+        (result.count >= 5 && result.jitter <= 3
+          ? 'Стабильный возврат.'
+          : 'Для проверки повторите замер.') +
+        ' Убедитесь, что путь совпадает с гитарным.',
+    );
+    $('phase').textContent = 'Задержка тракта';
+    $('delta').textContent = result.ms + ' мс';
     message('Измерено', 'Отключите возврат клика перед игрой.');
     return;
   }
@@ -398,6 +514,21 @@ function progress(now) {
   const stats = report(s, now);
   if (now < s.end + 0.06) return;
   stop();
+  if (!s.aligned) {
+    const advice =
+      stats.error === null || stats.count < r.slots.length * 0.65
+        ? 'Мало последовательных ударов. Проверьте канал и порог. Играйте по одной ноте на клик.'
+        : Math.abs(stats.drift) > 12
+          ? (stats.drift < 0 ? 'К концу вы ускорились.' : 'К концу вы замедлились.') +
+            ' Попробуйте удержать исходный темп.'
+          : stats.swing > 15
+            ? 'Короткие и длинные интервалы чередуются. Попробуйте выровнять штрихи вниз и вверх.'
+            : stats.error > 25
+              ? 'Снизьте темп на 5 BPM и выровняйте интервалы.'
+              : 'Интервалы ровные. Для проверки попадания в клик измерьте задержку.';
+    message('Готово', advice);
+    return;
+  }
   const hint =
     stats.hits === 0
       ? 'Нет совпадений. Проверьте канал и порог входа.'
@@ -436,29 +567,31 @@ $('channel').onchange = () => {
 $('demo').onclick = () => run('demo');
 $('calibrate').onclick = () => run('cal');
 $('threshold').oninput = configure;
+$('autoFloor').onclick = () => {
+  if (ctx.state !== 'running') {
+    message('Звук приостановлен', 'Подключите вход заново.');
+    return;
+  }
+  const start = ctx.currentTime + 0.35;
+  session = { noise: [], start, end: start + 1.5 };
+  $('phase').textContent = 'Заглушите струны';
+  $('dots').replaceChildren();
+  $('delta').textContent = '1.5 с';
+  message('Шум входа', 'Не играйте до конца замера.');
+  controls();
+};
+$('autoDelay').onclick = resetDelay;
 $('delay').onchange = () => {
-  const value = bounded('delay', 0);
-  $('calInfo').textContent = value
-    ? 'Ручная поправка вычитается из времени каждой атаки.'
-    : 'Без поправки на задержку ориентируйтесь на разброс ударов.';
+  const ms = bounded('delay', 0);
+  if (ms)
+    setDelay(
+      'manual',
+      ms,
+      'Ручная поправка. Точность попадания в клик зависит от введённого значения.',
+    );
+  else setDelay('none', 0, 'Без калибровки показываем только интервалы.');
 };
 $('bpmInput').onchange = () => bounded('bpmInput', 90);
-document.querySelectorAll('[data-profile]').forEach(
-  (button) =>
-    (button.onclick = () => {
-      if (button.dataset.profile === profile) return;
-      profile = button.dataset.profile;
-      document
-        .querySelectorAll('[data-profile]')
-        .forEach((b) => b.setAttribute('aria-pressed', b === button));
-      $('routeInfo').textContent =
-        profile === 'di'
-          ? 'Слушайте VST в DAW. Здесь выберите вход карты с гитарой без эффектов.'
-          : 'Выберите loopback или виртуальный кабель с выходом VST. Только гитара, без клика и минуса.';
-      resetDelay();
-      configure();
-    }),
-);
 let previousVolume = 65;
 function volume(v) {
   if (v) previousVolume = v;

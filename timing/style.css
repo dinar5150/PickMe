@@ -1,7 +1,8 @@
 #demo,
 #calibrate,
 #disconnect,
-.routes button {
+#autoFloor,
+#autoDelay {
   border: 1px solid var(--edge);
   padding: 10px 14px;
   border-radius: 12px;
@@ -92,19 +93,56 @@
   padding: 5px 8px;
   font-size: 13px;
 }
-.routes {
-  display: flex;
-  gap: 5px;
-  margin-top: 12px;
+.grid {
+  align-items: start;
 }
-.routes button {
-  flex: 1;
-  padding: 9px 5px;
+#latency label {
+  display: block;
+  margin: 0;
 }
-.routes button[aria-pressed='true'] {
-  color: #1b2515;
-  background: var(--lime);
-  border-color: transparent;
+#latency input {
+  display: block;
+  width: 100%;
+  margin-top: 5px;
+}
+#mode {
+  margin-left: auto;
+  color: var(--text);
+  font-size: 13px;
+}
+#latency summary span {
+  margin-left: 0;
+}
+#autoDelay {
+  margin-top: 10px;
+  width: 100%;
+}
+#autoFloor {
+  padding: 5px 7px;
+  font-size: 12px;
+}
+#autoDelay:hover,
+#autoFloor:hover {
+  background: var(--hover);
+}
+.stats.relative {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@media (max-width: 540px) {
+  .stats.relative {
+    grid-template-columns: 1fr;
+  }
+  .relative div {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .relative div b {
+    font-size: 18px;
+    white-space: nowrap;
+    margin: 0;
+  }
 }
 p {
   font-size: 14px;

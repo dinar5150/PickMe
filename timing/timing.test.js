@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const Detector = require('./detector');
-const { Round, estimateDelay } = require('./score');
+const { Round, estimateDelay, rhythm } = require('./score');
 
-function checkSignal(rate, wet, spacing) {
+function checkSignal(rate, spacing) {
   const detector = new Detector(rate);
   let seed = 41;
   const noise = () => ((seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5) * 2;
@@ -19,16 +19,15 @@ function checkSignal(rate, wet, spacing) {
       const ring = Math.sin(phase) + 0.35 * Math.sin(2 * phase) + 0.17 * Math.sin(5 * phase);
       x += (0.16 + (pick % 3) * 0.045) * (Math.exp(-t * 15) * ring + noise() * Math.exp(-t * 410));
     }
-    if (wet) x = 0.3 * Math.tanh(x * 18);
-    const attack = detector.push(x, i, 0.01, wet);
+
+    const attack = detector.push(x, i, 0.01);
     if (attack !== undefined) hits.push(attack / rate);
   }
   assert.equal(hits.length, times.length);
   times.forEach((t, i) => assert.ok(Math.abs(t - hits[i]) < 0.003));
 }
 for (const rate of [44100, 48000])
-  for (const wet of [false, true])
-    for (const spacing of [0.25, 0.125, 0.09]) checkSignal(rate, wet, spacing);
+  for (const spacing of [0.25, 0.125, 0.09]) checkSignal(rate, spacing);
 const round = new Round({ start: 2, bpm: 120, division: 2, bars: 1, delay: 60 });
 [2.075, 2.305, 2.315, 2.815].forEach((t) => round.hit(t));
 const summary = round.summary(round.end);
@@ -43,9 +42,24 @@ assert.equal(
   estimateDelay(
     clicks,
     clicks.map((t, i) => t + (i === 0 ? 0.34 : 0.045)),
-  ),
+  ).ms,
   45,
 );
 assert.equal(estimateDelay(clicks, []), null);
 assert.equal(estimateDelay(clicks, [0.51, 1.3, 1.95, 2.54]), null);
+const { latencyHint, noiseThreshold } = require('./calibration');
+assert.equal(noiseThreshold(Array(30).fill(0.001).concat(0.5)), -48);
+for (const v of [0, 0.9]) assert.equal(noiseThreshold([v]), null);
+const ctx = { baseLatency: 0.006, outputLatency: 0.02 };
+assert.equal(latencyHint(ctx, {}).ms, null);
+assert.equal(latencyHint(ctx, { latency: 0.014 }).ms, 40);
+for (const shift of [0, 0.08, 0.23]) {
+  const r = new Round({ start: 0, bpm: 120, division: 2, bars: 2, delay: 0 });
+  for (let i = 0; i < 16; i++) r.record(i * 0.25 + shift);
+  assert.ok(rhythm(r.intervals).error < 1e-6);
+}
+assert.equal(rhythm([1, 2, 3]).error, null);
+assert.equal(rhythm([5, -5, 5, -5, 5, -5, 5, -5]).swing, 10);
+assert.equal(rhythm([0, 0, 0, 0, -12, -12, -12, -12]).drift, -12);
+assert.equal(rhythm([0, 0, 0, null, 0, 0, 0, 0, 0]).swing, null);
 console.log('Attack, timing and calibration tests passed');

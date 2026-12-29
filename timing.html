@@ -52,11 +52,13 @@
             <span id="status" role="status">Ожидание</span><span id="counter">4/4</span>
           </div>
           <div class="readout">
-            <div id="phase">Отклонение от клика</div>
+            <div id="phase">Интервал между ударами</div>
             <div id="delta">—</div>
           </div>
           <div class="ruler">
-            <div class="labels"><span>Раньше</span><b>В долю</b><span>Позже</span></div>
+            <div class="labels" id="legend">
+              <span>Короче</span><b>Ровно</b><span>Длиннее</span>
+            </div>
             <div id="scale">
               <div id="zone"></div>
               <div id="dots"></div>
@@ -74,13 +76,7 @@
           <div class="line">
             <strong>Вход</strong><button id="disconnect" hidden>Отключить</button>
           </div>
-          <div class="routes">
-            <button data-profile="di" aria-pressed="true">Чистый вход</button
-            ><button data-profile="vst" aria-pressed="false">После VST</button>
-          </div>
-          <p id="routeInfo">
-            Слушайте VST в DAW. Здесь выберите вход карты с гитарой без эффектов.
-          </p>
+          <p>Выберите чистый вход гитары (DI). Эффекты можно слушать через REAPER.</p>
           <div class="pair input-row">
             <label
               >Устройство<select id="device">
@@ -96,7 +92,8 @@
           </div>
           <div id="meterBar"><i></i><b></b></div>
           <div class="line">
-            <span id="level">Нет сигнала</span><span id="detected">Атак · 0</span>
+            <button id="autoFloor" disabled>Автопорог</button><span id="level">Нет сигнала</span
+            ><span id="detected">Атак · 0</span>
           </div>
           <label class="threshold"
             >Порог<input type="range" min="-65" max="-15" value="-40" id="threshold" /><output
@@ -125,13 +122,29 @@
               </select></label
             >
           </div>
-          <div class="pair correction">
-            <label
-              >Задержка, мс<input type="number" id="delay" min="0" max="400" value="0"
-            /></label>
-            <button id="calibrate" disabled>Измерить</button>
-          </div>
-          <p id="calInfo">Без поправки на задержку ориентируйтесь на разброс ударов.</p>
+          <details id="latency">
+            <summary>Задержка <b id="mode">Без поправки</b><span>⌄</span></summary>
+            <p id="hardware">Подключите вход, чтобы увидеть данные браузера.</p>
+            <p>
+              Для ровности калибровка не нужна. Чтобы сравнить удары с кликом, временно верните звук
+              браузера на выбранный вход через loopback. Не играйте во время шести щелчков. После
+              измерения выключите возврат.
+            </p>
+            <div class="pair correction">
+              <label
+                >Поправка, мс<input type="number" id="delay" min="0" max="400" value="0" disabled
+              /></label>
+              <button id="calibrate" disabled>Измерить</button>
+            </div>
+            <button id="autoDelay" disabled>Сбросить к оценке браузера</button>
+            <p>
+              Вручную вводите только полную задержку, измеренную для этого же пути в браузере. В
+              REAPER с ASIO она может быть другой.
+            </p>
+          </details>
+          <p id="calInfo" aria-live="polite">
+            Можно начать без калибровки и проверить ровность игры.
+          </p>
         </aside>
       </div>
       <section class="results">
@@ -139,7 +152,12 @@
           <h2>Результат</h2>
           <span id="source"></span>
         </div>
-        <div class="stats">
+        <div class="stats relative">
+          <div>Ошибка интервала<b id="intervalError">—</b></div>
+          <div>Изменение интервала к концу<b id="drift">—</b></div>
+          <div>Разница чётных и нечётных<b id="swing">—</b></div>
+        </div>
+        <div class="stats" id="absolute" hidden>
           <div>В пределах ±25 мс<b id="accurate">—</b></div>
           <div>Смещение<b id="mean">—</b></div>
           <div>Разброс<b id="spread">—</b></div>
@@ -147,14 +165,13 @@
           <div>Лишние атаки<b id="extra">—</b></div>
         </div>
         <div id="history" hidden>
-          <div class="line">
-            <span>Удары по порядку</span><span>Выше — позже · ниже — раньше</span>
-          </div>
+          <div class="line"><span id="axis"></span><span id="direction"></span></div>
           <div id="plot"></div>
         </div>
         <p id="note">
-          Смещение показывает, насколько в среднем атаки опережают клик или отстают. Чем меньше
-          разброс, тем ровнее игра.
+          Ошибка интервала показывает, на сколько миллисекунд в среднем длительность между ударами
+          отличается от заданной. Чем меньше, тем ровнее темп. Для оценки попадания в клик откройте
+          «Задержка».
         </p>
       </section>
       <details class="help">
@@ -166,27 +183,15 @@
           не попал во вход. Браузер может запросить доступ к микрофону и для USB.
         </p>
         <p>
-          <b>После VST.</b> Отправьте копию гитарной дорожки после усилителя и кабинета на отдельный
-          вход loopback карты или виртуальный кабель. Например, если DAW видит
-          <a href="https://vb-audio.com/Cable/" target="_blank" rel="noopener noreferrer"
-            >VB-CABLE</a
-          >, направьте посыл на CABLE Input, а здесь выберите CABLE Output. Основной выход браузера
-          оставьте на наушниках. Не отправляйте в этот канал мастер, минус или клик. Если возможно,
-          берите сигнал до дилея и реверберации.
+          Заглушите струны и нажмите «Автопорог». Полторы секунды не играйте. Сыграйте несколько
+          коротких нот на одной струне. Счётчик атак должен увеличиваться на один за удар. Если ноты
+          теряются, сдвиньте порог влево. Если слышны струны и есть лишние срабатывания — вправо.
+          Для первых подходов подойдут приглушённые восьмые без перегруза, дилея и легато.
         </p>
         <p>
-          Сыграйте несколько коротких нот на одной струне. Счётчик атак должен увеличиваться на один
-          за удар. Если ноты теряются, сдвиньте порог влево. Если слышны струны и есть лишние
-          срабатывания — вправо. Для первых подходов подойдут приглушённые восьмые без перегруза,
-          дилея и легато.
-        </p>
-        <p>
-          Для автоматической проверки нужен возврат звука с выхода на вход. Для микрофона поднесите
-          наушник к нему и нажмите «Измерить». Для интерфейса используйте его loopback, если он
-          доступен. Во время шести щелчков не играйте. Затем уберите наушник от микрофона или
-          выключите loopback. Измеряйте заново при смене тракта. Если тестовый сигнал не проходит
-          через VST, измерение не учитывает его задержку. Для тракта без возврата укажите известную
-          суммарную задержку вручную или оценивайте разброс.
+          Для калибровки важен весь путь от выхода браузера до входа. Встроенный loopback карты
+          может обходить часть этого пути. Проверьте маршрутизацию и повторите замер при смене
+          выхода или буфера. Если возврат недоступен, тренируйте ровность без калибровки.
         </p>
         <p>
           Вход анализируется локально, запись не сохраняется. «Стоп» завершает подход, «Отключить»
@@ -196,6 +201,7 @@
     </main>
     <script src="icons.js"></script>
     <script src="timing/score.js"></script>
+    <script src="timing/calibration.js"></script>
     <script src="timing/app.js"></script>
   </body>
 </html>
