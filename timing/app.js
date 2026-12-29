@@ -511,8 +511,10 @@ function progress(now, rms) {
     }
     $('counter').textContent = 'Такт ' + Math.min(s.bars, Math.floor(index / 4)) + ' / ' + s.bars;
   }
-  const stats = report(s, now);
-  if (now < s.end + 0.06) return;
+  // Wait for the spectral peak search before marking a target as missed.
+  const scoredThrough = now - 0.065;
+  const stats = report(s, scoredThrough);
+  if (scoredThrough < s.end) return;
   stop();
   if (!s.aligned) {
     const advice =

@@ -1,29 +1,125 @@
-// Short-window energy and pick noise, timestamped in audio frames.
-// Track the decaying string envelope separately from the fixed input floor.
+// Fixed buffers and precomputed FFT coefficients keep allocations off the audio thread.
+class Spectrum {
+  constructor(rate) {
+    const n = (this.n = 2 ** Math.round(Math.log2(rate * 0.011)));
+    this.bins = Math.min(n / 2 - 1, Math.round((8500 * n) / rate));
+    this.samples = new Float32Array(n);
+    this.real = new Float32Array(n);
+    this.imag = new Float32Array(n);
+    this.window = new Float32Array(n);
+    this.reverse = new Uint16Array(n);
+    this.cos = new Float32Array(n);
+    this.sin = new Float32Array(n);
+    this.pos = 0;
+    for (let i = 0; i < n; i++) {
+      const angle = (-2 * Math.PI * i) / n;
+      this.cos[i] = Math.cos(angle);
+      this.sin[i] = Math.sin(angle);
+      this.window[i] = 0.5 - 0.5 * this.cos[i];
+      this.reverse[i] = (this.reverse[i >> 1] >> 1) | ((i & 1) * (n >> 1));
+    }
+  }
+
+  append(value) {
+    this.samples[this.pos] = value;
+    this.pos = (this.pos + 1) & (this.n - 1);
+  }
+
+  transform() {
+    const { real, imag, n } = this;
+    for (let i = 0; i < n; i++) {
+      real[this.reverse[i]] = this.samples[(this.pos + i) & (n - 1)] * this.window[i];
+    }
+    imag.fill(0);
+    for (let half = 1; half < n; half *= 2) {
+      const stride = n / (2 * half);
+      for (let start = 0; start < n; start += 2 * half) {
+        for (let j = 0; j < half; j++) {
+          const a = start + j,
+            b = a + half;
+          const c = this.cos[j * stride],
+            s = this.sin[j * stride];
+          const re = real[b] * c - imag[b] * s,
+            im = real[b] * s + imag[b] * c;
+          real[b] = real[a] - re;
+          imag[b] = imag[a] - im;
+          real[a] += re;
+          imag[a] += im;
+        }
+      }
+    }
+  }
+}
+
 class AttackDetector {
   constructor(rate) {
     this.size = Math.round(rate * 0.002);
     this.lockout = Math.round(rate * 0.055);
     this.last = -Infinity;
-    this.maxRms = 0;
-    this.previous = this.count = this.power = this.high = this.envelope = 0;
+    this.maxRms = this.count = this.power = this.level = 0;
+    this.spectrum = new Spectrum(rate);
+    this.history = Array.from({ length: 8 }, () => new Float32Array(this.spectrum.bins + 1));
+    this.index = this.baseline = this.peak = 0;
+    this.levels = new Float32Array(10);
+    this.cursor = 0;
+    this.wait = Math.round(rate * 0.048);
+  }
+  // Positive log spectral flux against a short history of the ringing string.
+  flux(floor) {
+    const fft = this.spectrum;
+    fft.transform();
+    const h = this.history,
+      k = this.index;
+    const gain = 4 / (fft.n * Math.max(floor * 0.1, this.level * 0.02, 0.00045));
+    let sum = 0;
+    for (let i = 1; i <= fft.bins; i++) {
+      const magnitude = Math.sqrt(fft.real[i] ** 2 + fft.imag[i] ** 2);
+      const old = Math.max(h[k][i], h[(k + 1) % 8][i], h[(k + 2) % 8][i], h[(k + 3) % 8][i]);
+      h[k][i] = magnitude;
+      if (magnitude > old) sum += Math.log((1 + gain * magnitude) / (1 + gain * old));
+    }
+    this.index = (k + 1) % 8;
+    return sum;
   }
   push(sample, frame, floor) {
-    const diff = sample - this.previous;
-    this.previous = sample;
+    this.spectrum.append(sample);
     this.power += sample * sample;
-    this.high += diff * diff;
     if (++this.count < this.size) return;
     const rms = Math.sqrt(this.power / this.size);
     this.maxRms = Math.max(this.maxRms, rms);
-    const energy = rms + 3 * Math.sqrt(this.high / this.size);
-    this.power = this.high = this.count = 0;
-    const attack = rms > floor && energy > 1.85 * this.envelope && frame - this.last > this.lockout;
-    this.envelope = Math.max(energy, this.envelope * 0.94);
-    if (attack) {
-      this.last = frame;
-      return frame + 1 - this.size;
+    this.power = this.count = 0;
+    this.level = Math.max(rms, this.level * 0.92);
+    const previousLevel = this.levels[this.cursor];
+    this.levels[this.cursor] = this.level;
+    this.cursor = (this.cursor + 1) % this.levels.length;
+    const score = this.flux(floor);
+    const threshold = Math.max(6, this.baseline * 3);
+    this.baseline += 0.045 * (Math.min(score, threshold) - this.baseline);
+    // A pick may first damp the ringing string. Prefer the strongest transient
+    // in the next 48 ms, retaining its original timestamp for scoring.
+    const center = frame + 1 - this.spectrum.n / 2;
+    // A release can be bright for a few ms, then drop well below sustain.
+    if (this.peak && center - this.at <= 4 * this.size) this.tail = Math.max(this.tail, rms);
+    if (
+      this.peak &&
+      center - this.at >= 5 * this.size &&
+      center - this.at < 8 * this.size &&
+      (this.level < this.before * 0.46 || this.tail < this.before * 0.12)
+    )
+      this.peak = 0;
+    if (this.peak && center >= this.deadline) {
+      this.peak = 0;
+      this.last = this.at;
+      return this.at;
     }
+    if (center < 0 || center - this.last <= this.lockout || score < threshold || score <= this.peak)
+      return;
+    if (this.level < floor || rms < previousLevel * 0.12) return;
+    if (!this.peak) this.deadline = center + this.wait;
+    this.before = previousLevel;
+    this.tail = 0;
+    this.at = center;
+    this.peak = score;
   }
 }
 
@@ -41,6 +137,7 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
         this.report = 0;
         this.port.onmessage = ({ data }) => {
           this.floor = 10 ** (data.threshold / 20);
+          if (this.channel !== data.channel) this.detector = new AttackDetector(sampleRate);
           this.channel = data.channel;
         };
       }

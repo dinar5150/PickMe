@@ -28,6 +28,41 @@ function checkSignal(rate, spacing) {
 }
 for (const rate of [44100, 48000])
   for (const spacing of [0.25, 0.125, 0.09]) checkSignal(rate, spacing);
+// Repeated notes at nearly constant loudness, or one sustained note followed by a mute.
+function checkRinging(rate, frequency, repeat) {
+  const detector = new Detector(rate);
+  const hits = [];
+  for (let frame = 0; frame < rate * 4; frame++) {
+    const elapsed = frame / rate;
+    const t = repeat ? elapsed % 0.25 : elapsed;
+    const phase = 2 * Math.PI * frequency * t + (repeat ? 0 : frequency * 0.003 * Math.sin(32 * t));
+    const wave = Math.sin(phase) + 0.35 * Math.sin(2 * phase) + 0.17 * Math.sin(5 * phase);
+    const sample = !repeat && elapsed > 2.8 ? 0 : 0.1 * Math.exp(-t * 0.5) * wave;
+    const at = detector.push(sample, frame, 0.01);
+    if (at !== undefined) hits.push(at / rate);
+  }
+  assert.equal(hits.length, repeat ? 16 : 1, JSON.stringify({ rate, frequency, repeat, hits }));
+  hits.forEach((time, i) => assert.ok(Math.abs(time - i * 0.25) < 0.004));
+}
+for (const rate of [44100, 48000]) {
+  for (const frequency of [82.41, 110, 329.63]) {
+    checkRinging(rate, frequency, true);
+    checkRinging(rate, frequency, false);
+  }
+}
+
+// A sharp cutoff must not replace the onset within the peak search window.
+for (const rate of [44100, 48000]) {
+  const detector = new Detector(rate);
+  const hits = [];
+  for (let frame = 0; frame < rate * 2; frame++) {
+    const t = (frame / rate) % (1 / 3);
+    const at = detector.push(t < 0.04 ? Math.sin(440 * t * 2 * Math.PI) : 0, frame, 0.005);
+    if (at !== undefined) hits.push(at / rate);
+  }
+  assert.equal(hits.length, 6);
+  hits.forEach((time, i) => assert.ok(Math.abs(time - i / 3) < 0.004));
+}
 const round = new Round({ start: 2, bpm: 120, division: 2, bars: 1, delay: 60 });
 [2.075, 2.305, 2.315, 2.815].forEach((t) => round.hit(t));
 const summary = round.summary(round.end);
