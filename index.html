@@ -1,44 +1,140 @@
 <!doctype html>
-<html lang="ru"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Riffroom · Метроном</title>
-<link rel="stylesheet" href="style.css">
-</head><body>
-<header><div class="wrap">
-<a class="brand" href="#practice"><svg width="37" height="38" viewBox="0 0 40 40"><path fill="#20261f" d="M3 9Q5 1 20 2T37 10Q38 22 24 36Q20 40 16 36Q1 20 3 9"/><path stroke="#c3ff65" stroke-width="2.7" stroke-linecap="round" d="M11 16v3m6-9v15m6-12v9m6-8v3"/></svg>Riffroom</a>
-<nav><a href="#practice">Практика</a><a href="#resources">Ресурсы</a></nav>
-<div class="volume"><button id="mute" aria-label="Выключить звук" data-icon="sound"></button><input id="volume" aria-label="Общая громкость" type="range" min="0" max="100" value="65"></div>
-</div></header>
-<main class="wrap">
-<section id="practice">
-<div class="heading"><h1>Метроном</h1><div id="modes">
-<button data-mode="interval" data-icon="timer">Интервалы</button>
-<button data-mode="classic" data-icon="metro">Классика</button>
-<button data-mode="gap" data-icon="gap">Gap Click</button>
-<button data-mode="speed" data-icon="speed">Разгон</button>
-</div></div>
-<div class="grid">
-<div class="deck">
-<canvas id="wave" aria-hidden="true"></canvas>
-<div class="top"><span id="status">Готов</span><span id="count"></span></div>
-<div class="readout"><div id="phase"></div><div role="timer" id="time">03:00</div></div>
-<div id="beats" aria-hidden="true"></div>
-<div class="transport"><button id="reset" title="Сбросить" aria-label="Сбросить" data-icon="reset"></button><button id="play"></button><button id="skip" title="Следующий этап" aria-label="Следующий этап" data-icon="skip"></button></div>
-<div class="shortcut"><kbd>Пробел</kbd> старт / пауза</div>
-</div>
-<aside>
-<div class="line"><strong id="tempoTitle">Темп</strong><button id="tap" data-icon="tap">Tap Tempo</button></div>
-<div class="line bpm"><button data-delta="-1" aria-label="Уменьшить темп">−</button><div><input id="bpm" type="number" aria-label="Темп" min="30" max="300" value="120"><small>BPM</small></div><button data-delta="1" aria-label="Увеличить темп">+</button></div>
-<input id="tempo" type="range" aria-label="Темп в BPM" min="30" max="300" value="120">
-<div class="pair"><label>Размер<select id="meter"></select></label><label>Деление<select id="division"><option value="1">Четверти</option><option value="2">Восьмые</option><option value="3">Триоли</option><option value="4">16-е</option><option value="6">Секстоли</option></select></label></div>
-<hr>
-<div class="pair" id="params"></div>
-<div id="options"></div>
-<details><summary>Громкость по каналам</summary>
-<label>Метроном<input type="range" min="0" max="100" id="clickLevel"></label>
-<label>Сигналы<input type="range" min="0" max="100" id="cueLevel"></label></details>
-</aside>
-</div>
-</section>
-<section id="resources"><div class="heading"><h2>Ресурсы</h2><a id="more" href="#resources">Все ресурсы →</a></div><div id="links"></div></section>
-</main><script src="clock.js"></script><script src="app.js"></script></body></html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Riffroom · Метроном</title>
+    <script src="theme.js"></script>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <a class="brand" href="#practice"
+          ><svg width="37" height="38" viewBox="0 0 40 40">
+            <path fill="#20261f" d="M3 9Q5 1 20 2T37 10Q38 22 24 36Q20 40 16 36Q1 20 3 9" />
+            <path
+              stroke="#c3ff65"
+              stroke-width="2.7"
+              stroke-linecap="round"
+              d="M11 16v3m6-9v15m6-12v9m6-8v3"
+            /></svg
+          >Riffroom</a
+        >
+        <nav aria-label="Разделы">
+          <a href="#practice">Практика</a><a href="#resources">Ресурсы</a>
+        </nav>
+        <div class="volume">
+          <button id="mute" aria-label="Выключить звук" data-icon="sound"></button
+          ><input
+            id="volume"
+            aria-label="Общая громкость"
+            type="range"
+            min="0"
+            max="100"
+            value="65"
+          /><button id="theme" aria-label="Сменить тему">
+            <span class="sun" data-icon="sun"></span><span class="moon" data-icon="moon"></span>
+          </button>
+        </div>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="practice">
+        <div class="heading">
+          <h1>Метроном</h1>
+          <div id="modes" role="group" aria-label="Режим тренировки">
+            <button data-mode="interval" data-icon="timer">Интервалы</button>
+            <button data-mode="classic" data-icon="metro">Классика</button>
+            <button data-mode="gap" data-icon="gap">Gap Click</button>
+            <button data-mode="speed" data-icon="speed">Разгон</button>
+          </div>
+        </div>
+        <div class="grid">
+          <div class="deck">
+            <canvas id="wave" aria-hidden="true"></canvas>
+            <div class="top"><span id="status">Готов</span><span id="count"></span></div>
+            <div class="readout">
+              <div id="phase" aria-live="polite"></div>
+              <div role="timer" id="time">03:00</div>
+            </div>
+            <div id="beats" aria-hidden="true"></div>
+            <div class="transport">
+              <button id="reset" title="Сбросить" aria-label="Сбросить" data-icon="reset"></button
+              ><button id="play"></button
+              ><button
+                id="skip"
+                title="Следующий этап"
+                aria-label="Следующий этап"
+                data-icon="skip"
+              ></button>
+            </div>
+            <div id="hint"></div>
+          </div>
+          <aside aria-label="Настройки метронома">
+            <div class="line">
+              <strong id="tempoTitle">Темп</strong
+              ><button id="tap" title="Нажимайте в ритм или используйте клавишу T" data-icon="tap">
+                Tap Tempo <kbd>T</kbd>
+              </button>
+            </div>
+            <div class="line bpm">
+              <button data-delta="-1" aria-label="Уменьшить темп">−</button>
+              <div>
+                <input
+                  id="bpm"
+                  type="number"
+                  aria-label="Темп"
+                  min="30"
+                  max="300"
+                  value="120"
+                /><small>BPM</small>
+              </div>
+              <button data-delta="1" aria-label="Увеличить темп">+</button>
+            </div>
+            <input id="tempo" type="range" aria-label="Темп в BPM" min="30" max="300" value="120" />
+            <div class="pair">
+              <label>Размер<select id="meter"></select></label
+              ><label
+                >Деление<select id="division">
+                  <option value="1">Четверти</option>
+                  <option value="2">Восьмые</option>
+                  <option value="3">Триоли</option>
+                  <option value="4">16-е</option>
+                  <option value="6">Секстоли</option>
+                </select></label
+              >
+            </div>
+            <hr />
+            <div class="pair" id="params"></div>
+            <div id="error" role="alert" hidden></div>
+            <div id="options"></div>
+            <details>
+              <summary>
+                <span data-icon="sliders"></span>Громкость по каналам<span data-icon="down"></span>
+              </summary>
+              <label
+                >Метроном<input type="range" min="0" max="100" id="clickLevel" /><output
+                  for="clickLevel"
+                ></output
+              ></label>
+              <label
+                >Сигналы<input type="range" min="0" max="100" id="cueLevel" /><output
+                  for="cueLevel"
+                ></output
+              ></label>
+            </details>
+          </aside>
+        </div>
+      </section>
+      <section id="resources">
+        <div class="heading"><h2>Ресурсы</h2></div>
+        <div id="links"></div>
+      </section>
+    </main>
+    <script src="clock.js"></script>
+    <script src="player.js"></script>
+    <script src="visuals.js"></script>
+    <script src="app.js"></script>
+  </body>
+</html>
