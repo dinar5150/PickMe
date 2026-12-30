@@ -169,7 +169,7 @@ function render() {
   $('status').textContent = playing ? 'Запущен' : t ? 'Пауза' : 'Готов';
   $('count').textContent = count;
   $('skip').disabled = !isFinite(p.end);
-  const title = playing ? value + ' · ' + label + ' | Riffroom' : 'Riffroom · Метроном';
+  const title = playing ? value + ' · ' + label + ' | GuitarUtils' : 'GuitarUtils · Метроном';
   if (document.title !== title) document.title = title;
   const action = playing ? 'Пауза' : t ? 'Продолжить' : 'Старт';
   if ($('play').dataset.state !== action) {

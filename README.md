@@ -1,4 +1,4 @@
-# Riffroom v0.3.0
+# GuitarUtils v0.3.0
 
 Мини-сайт для занятий на гитаре. Откройте index.html или запустите
 `python -m http.server 8000`. Для GitHub Pages выберите публикацию из корня main.
