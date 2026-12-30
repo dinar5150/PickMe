@@ -14,6 +14,16 @@ def layout(page):
     })""")
 
 
+def check_logo(page):
+    page.wait_for_function('''() => {
+      const img = document.querySelector('.brand img');
+      const icon = document.querySelector('link[rel=icon]');
+      const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
+      return img.complete && img.naturalWidth > 0 && img.currentSrc === icon.href
+        && decodeURIComponent(icon.href).includes('fill="' + accent + '"');
+    }''')
+
+
 def check_layout(page):
     for width in [320, 390, 731, 768, 901, 1024, 1360]:
         page.set_viewport_size(dict(width=width, height=920))
@@ -78,11 +88,15 @@ with sync_playwright() as pw:
     page.set_viewport_size(dict(width=320, height=800))
     page.click('#appearance')
     expect(page.locator('input[value=pink]')).to_be_checked()
-    page.check('input[value=violet]')
+    check_logo(page)
+    for color in ['blue', 'lime', 'mint', 'peach', 'pink', 'violet']:
+        page.check(f'input[value={color}]')
+        check_logo(page)
     page.click('#appearancePanel button')
     page.reload()
     page.click('#appearance')
     expect(page.locator('input[value=violet]')).to_be_checked()
+    check_logo(page)
     page.keyboard.press('Escape')
     expect(page.locator('#appearancePanel')).to_be_hidden()
     check_layout(page)

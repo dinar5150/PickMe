@@ -11,10 +11,30 @@
     ['peach', 'Персиковый', '#ffb17e', '#a94611'],
   ];
   const media = matchMedia('(prefers-color-scheme: dark)');
+  const favicon = document.querySelector('link[rel="icon"]');
   let choice, accent;
+
+  // One mark for the header and tab. A new URL avoids reusing the previous favicon.
+  function pickIcon(color) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+      <path transform="rotate(12 24 24)" fill="${color}" stroke="#211823" stroke-width="2.7"
+        d="M24 2C11 2 2 6 2 15C2 25 14 40 20 44Q24 47 28 44C34 40 46 25 46 15C46 6 37 2 24 2Z"/>
+      <path fill="#211823" fill-rule="evenodd"
+        d="M15 10H28Q38 10 37 19Q36 27 27 27H23L21 36 14 29 18 16H11ZM23 14V23L32 18.5Z"/>
+    </svg>`;
+    return 'data:image/svg+xml,' + encodeURIComponent(svg);
+  }
+
+  function syncLogo() {
+    const image = document.querySelector('.brand img');
+    if (image) image.src = favicon.href;
+  }
+
   function setAccent(value) {
     const [id, , bright, ink] = accents.find(([id]) => id === value) || accents[0];
     accent = id;
+    favicon.href = pickIcon(bright);
+    syncLogo();
     const root = document.documentElement;
     root.style.setProperty('--accent', bright);
     root.style.setProperty('--ink', ink);
@@ -69,6 +89,7 @@
   media.addEventListener('change', apply);
   document.addEventListener('DOMContentLoaded', () => {
     apply();
+    syncLogo();
     setupAppearance();
     document.getElementById('theme').addEventListener('click', () => {
       choice = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
