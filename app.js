@@ -169,7 +169,7 @@ function render() {
   $('status').textContent = playing ? 'Запущен' : t ? 'Пауза' : 'Готов';
   $('count').textContent = count;
   $('skip').disabled = !isFinite(p.end);
-  const title = playing ? value + ' · ' + label + ' | GuitarUtils' : 'GuitarUtils · Метроном';
+  const title = playing ? value + ' · ' + label + ' | PickMe' : 'PickMe · Метроном';
   if (document.title !== title) document.title = title;
   const action = playing ? 'Пауза' : t ? 'Продолжить' : 'Старт';
   if ($('play').dataset.state !== action) {
@@ -269,7 +269,7 @@ function tap() {
   if (taps.length > 1) tempo((60000 * (taps.length - 1)) / (now - taps[0]));
   if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
     $('tap').animate(
-      [{ background: '#c0fc72', color: '#151c10' }, { background: 'transparent' }],
+      [{ background: 'var(--accent)', color: '#151c10' }, { background: 'transparent' }],
       230,
     );
 }
@@ -290,6 +290,7 @@ document.addEventListener('click', (e) => {
   if (e.detail > 0) e.target.closest('button,summary')?.blur();
 });
 document.addEventListener('keydown', (e) => {
+  if (e.target.closest('dialog')) return;
   if (e.key === 'Enter' && e.target.matches('input[type=text],input[type=number]')) e.target.blur();
   if (e.key === 'Escape' && e.target.matches('#params input')) {
     const input = e.target;

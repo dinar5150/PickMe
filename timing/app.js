@@ -478,7 +478,7 @@ function plot(values, expired) {
     el.textContent = missed ? '×' : '';
     if (v !== null) {
       el.style.setProperty('--y', Math.max(4, Math.min(96, 50 - v / 2)) + '%');
-      el.style.setProperty('--color', Math.abs(v) <= 25 ? '#79ba39' : '#e79051');
+      el.style.setProperty('--color', Math.abs(v) <= 25 ? 'var(--focus)' : '#e79051');
     }
   });
 }
@@ -703,6 +703,7 @@ document.addEventListener('click', (e) => {
   if (e.detail > 0) e.target.closest('button')?.blur();
 });
 document.addEventListener('keydown', (e) => {
+  if (e.target.closest('dialog')) return;
   if (
     e.code === 'Space' &&
     !e.repeat &&

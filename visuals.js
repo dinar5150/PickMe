@@ -33,6 +33,7 @@ function wave() {
   canvas.height = h * 2;
   const ctx = canvas.getContext('2d');
   ctx.scale(2, 2);
+  const accent = getComputedStyle(canvas).getPropertyValue('--accent').trim();
   for (let i = 0; i < 48; i++) {
     const f = i / 47;
     ctx.beginPath();
@@ -52,10 +53,17 @@ function wave() {
       [0.77, 0.17],
       [1, 0.68],
     ])
-      ink.addColorStop(x, `rgba(182,251,103,${a * (1 - f * 0.68)})`);
+      ink.addColorStop(
+        x,
+        accent +
+          Math.round(255 * a * (1 - f * 0.68))
+            .toString(16)
+            .padStart(2, '0'),
+      );
     ctx.strokeStyle = ink;
     ctx.lineWidth = 0.85;
     ctx.stroke();
   }
 }
 new ResizeObserver(wave).observe($('wave'));
+document.addEventListener('accentchange', wave);

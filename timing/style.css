@@ -29,7 +29,7 @@
 }
 #delta small {
   font-size: 25px;
-  color: #cad6c9;
+  color: #ddd7e0;
 }
 .ruler {
   width: 93%;
@@ -38,10 +38,10 @@
   display: flex;
   justify-content: space-between;
   font-size: 13px;
-  color: #b2beb4;
+  color: #c7c1cc;
 }
 .labels b {
-  color: var(--lime);
+  color: var(--accent);
 }
 #scale {
   height: 68px;
@@ -54,7 +54,7 @@
 #zone {
   position: absolute;
   inset: 0 37.5%;
-  background: #bdfa6517;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
   border-radius: 12px;
 }
 #zone:before {
@@ -62,7 +62,7 @@
   position: absolute;
   left: 50%;
   height: 100%;
-  border-left: 2px solid var(--lime);
+  border-left: 2px solid var(--accent);
 }
 #dots i {
   position: absolute;
@@ -74,13 +74,13 @@
   border-radius: 50%;
 }
 #dots i.good {
-  background: var(--lime);
+  background: var(--accent);
 }
 #beats {
   margin: 0;
 }
 #advice {
-  color: #dbe4dc;
+  color: #e6e1ea;
   font-size: 16px;
   line-height: 1.5;
   max-width: 440px;
@@ -182,7 +182,7 @@ p {
 #meterBar i {
   display: block;
   height: 100%;
-  background: #7ac345;
+  background: var(--focus);
   border-radius: 8px;
   width: 0;
 }
@@ -236,7 +236,11 @@ p {
   align-items: center;
   background:
     linear-gradient(transparent 49%, var(--edge) 49% 51%, transparent 51%),
-    linear-gradient(transparent 37.5%, #8bcf4517 37.5% 62.5%, transparent 62.5%);
+    linear-gradient(
+      transparent 37.5%,
+      color-mix(in srgb, var(--accent) 18%, transparent) 37.5% 62.5%,
+      transparent 62.5%
+    );
   margin-top: 8px;
 }
 #plot i {
@@ -325,7 +329,7 @@ p {
 #readoutSwap {
   width: min(250px, 100%);
   font-size: 13px;
-  color: #e0eadc;
+  color: #ebe5ef;
   background: #ffffff0a;
   border: 1px solid #ffffff24;
   border-radius: 20px;

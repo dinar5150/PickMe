@@ -1,37 +1,37 @@
 /* The practice display keeps its high contrast in both themes. */
 :root {
   color-scheme: light;
-  --bg: #f6f7f2;
-  --text: #20241f;
-  --quiet: #5d665b;
-  --edge: #dfe3da;
+  --accent: #ff91c6;
+  --ink: #b41c64;
+  --focus: var(--ink);
+  --thumb: var(--focus);
+  --bg: color-mix(in srgb, var(--accent) 10%, white);
+  --text: #241e25;
+  --quiet: #685f69;
+  --edge: color-mix(in srgb, var(--accent) 14%, #e6e5e7);
   --card: white;
   --selected: white;
-  --hover: #e8ebe4;
-  --field: #fafbf8;
-  --track: #e2e6df;
-  --thumb: #252d24;
-  --modes: #e9ece4;
-  --switch: #d9ded6;
-  --lime: #bdfa65;
-  --focus: #3e791c;
+  --hover: color-mix(in srgb, var(--accent) 20%, white);
+  --field: color-mix(in srgb, var(--accent) 6%, white);
+  --track: var(--edge);
+  --modes: color-mix(in srgb, var(--accent) 15%, #f5f4f6);
+  --switch: #d8d4da;
   --danger: #a92d27;
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #101311;
-  --text: #f1f5ee;
-  --quiet: #b2bdb2;
-  --edge: #353e37;
-  --card: #1b211e;
-  --selected: #38443a;
-  --hover: #303932;
-  --field: #141916;
-  --track: #485449;
-  --thumb: var(--lime);
-  --modes: #212823;
-  --switch: #576058;
-  --focus: var(--lime);
+  --bg: color-mix(in srgb, var(--accent) 4%, #101014);
+  --text: #f9f6f9;
+  --quiet: #c1bbc4;
+  --edge: color-mix(in srgb, var(--accent) 12%, #302f34);
+  --card: color-mix(in srgb, var(--accent) 5%, #1a1a1f);
+  --selected: color-mix(in srgb, var(--accent) 18%, #2c2a30);
+  --hover: color-mix(in srgb, var(--accent) 12%, #222126);
+  --field: color-mix(in srgb, var(--accent) 4%, #121216);
+  --track: #524d56;
+  --modes: var(--card);
+  --switch: #625e68;
+  --focus: var(--accent);
   --danger: #ffaaa2;
 }
 * {
@@ -199,7 +199,11 @@ aside,
   color: white;
   position: relative;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 90%, #233629, #141b18 70%);
+  background: radial-gradient(
+    ellipse at 50% 90%,
+    color-mix(in srgb, var(--accent) 20%, #19161e),
+    color-mix(in srgb, var(--accent) 5%, #141318) 70%
+  );
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -217,7 +221,7 @@ canvas {
 .top {
   width: 100%;
   font-size: 14px;
-  color: #d4d9d3;
+  color: #e1dfe3;
 }
 #status {
   display: flex;
@@ -232,7 +236,7 @@ canvas {
   content: '';
   width: 7px;
   height: 7px;
-  background: var(--lime);
+  background: var(--accent);
   border-radius: 50%;
 }
 .readout {
@@ -242,7 +246,7 @@ canvas {
 #phase {
   font-weight: bold;
   font-size: 17px;
-  color: var(--lime);
+  color: var(--accent);
 }
 #time {
   font-weight: 600;
@@ -260,15 +264,15 @@ canvas {
   margin: 10px 0 24px;
 }
 #beats i {
-  background: #536054;
+  background: #605963;
   height: 8px;
   border-radius: 6px;
   max-width: 60px;
   flex: 1;
 }
 #beats i.on {
-  background: var(--lime);
-  box-shadow: 0 0 15px #bdfa652b;
+  background: var(--accent);
+  box-shadow: 0 0 15px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .transport {
   gap: 16px;
@@ -284,19 +288,19 @@ canvas {
   background: #ffffff21;
 }
 #play {
-  background: var(--lime);
+  background: var(--accent);
   width: 190px;
-  color: #17220d;
+  color: #211821;
   border-radius: 50px;
   height: 60px;
   font-size: 18px;
   border: 0;
 }
 #play:hover {
-  background: #d1ff92;
+  background: color-mix(in srgb, var(--accent) 80%, white);
 }
 #hint {
-  color: #c1cebf;
+  color: #d3cfd5;
   font-size: 14px;
   text-align: center;
   line-height: 1.35;
@@ -441,11 +445,11 @@ input[type='checkbox']:before {
   border-radius: 50%;
   background: white;
 }
-input:checked {
-  background: #aeef5b;
+input[type='checkbox']:checked {
+  background: var(--accent);
 }
-input:checked:before {
-  background: #222d1d;
+input[type='checkbox']:checked:before {
+  background: #241d25;
   transform: translateX(16px);
 }
 /* Resource cards */
@@ -466,7 +470,7 @@ input:checked:before {
   gap: 12px;
 }
 #links a:hover {
-  border-color: #96ab86;
+  border-color: var(--focus);
 }
 #links b {
   display: block;
@@ -549,15 +553,16 @@ output {
 .pair input[aria-invalid] {
   border-color: var(--danger);
 }
-#theme {
-  margin-left: 10px;
+#theme,
+#appearance {
   border: 1px solid var(--edge);
   width: 40px;
   height: 40px;
   border-radius: 50%;
   background: var(--card);
 }
-#theme:hover {
+#theme:hover,
+#appearance:hover {
   background: var(--hover);
 }
 [data-theme='light'] #theme .sun,
@@ -628,7 +633,8 @@ input[type='checkbox']:disabled {
   }
 }
 @media (max-width: 730px) {
-  #theme {
+  #theme,
+  #appearance {
     margin-left: 0;
     width: 36px;
     height: 36px;
@@ -748,5 +754,84 @@ input[type='checkbox']:disabled {
 @media (max-width: 830px) {
   nav {
     gap: 19px;
+  }
+}
+
+#appearancePanel {
+  width: min(390px, 94vw);
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--edge);
+  padding: clamp(16px, 4vw, 26px);
+  border-radius: 22px;
+}
+#appearancePanel::backdrop {
+  background: #100b17a3;
+}
+#appearancePanel fieldset {
+  margin: 20px 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+#appearancePanel legend {
+  margin-bottom: 12px;
+  color: var(--quiet);
+}
+.swatches {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.swatches label {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 12px 6px;
+  border-radius: 12px;
+  border: 1px solid var(--edge);
+  font-size: 13px;
+}
+.swatches label:has(:checked) {
+  border-color: var(--focus);
+  background: var(--bg);
+}
+.swatches input {
+  appearance: none;
+  cursor: pointer;
+  width: 23px;
+  height: 23px;
+  margin: 0;
+  border-radius: 50%;
+  background: var(--swatch);
+  border: 1px solid #0001;
+}
+.swatches input:checked::after {
+  content: '';
+  display: block;
+  width: 5px;
+  height: 10px;
+  margin: 3px auto;
+  transform: rotate(45deg);
+  border: solid #211821;
+  border-width: 0 2px 2px 0;
+}
+#appearancePanel button {
+  width: 100%;
+  border-radius: 12px;
+  padding: 14px;
+  background: var(--accent);
+  color: #211821;
+}
+@media (min-width: 731px) and (max-width: 800px) {
+  header .wrap {
+    gap: 16px;
+  }
+  nav {
+    gap: 22px;
+  }
+  .volume input[type='range'] {
+    width: 64px;
   }
 }
