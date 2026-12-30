@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const Detector = require('./detector');
-const { Round, estimateDelay, rhythm } = require('./score');
+const { Round, estimateDelay, rhythm, stability } = require('./score');
 
 function checkSignal(rate, spacing) {
   const detector = new Detector(rate);
@@ -178,4 +178,48 @@ assert.equal(rhythm([1, 2, 3]).error, null);
 assert.equal(rhythm([5, -5, 5, -5, 5, -5, 5, -5]).swing, 10);
 assert.equal(rhythm([0, 0, 0, 0, -12, -12, -12, -12]).drift, -12);
 assert.equal(rhythm([0, 0, 0, null, 0, 0, 0, 0, 0]).swing, null);
+
+for (const rate of [44100, 48000]) {
+  const detector = new Detector(rate);
+  const hits = [];
+  for (let i = 0; i < rate * 0.6; i++) {
+    const t = i / rate - 0.1;
+    const ring = t < 0 ? 0 : 0.1 * Math.sin(2 * Math.PI * 82.41 * t);
+    const overtone =
+      t > 0.2 ? 0.006 * Math.sin(2 * Math.PI * 3100 * t) * Math.exp(-250 * (t - 0.2)) : 0;
+    const hit = detector.push(ring + overtone, i, 0.003);
+    if (hit !== undefined) hits.push(hit / rate);
+  }
+  assert.equal(hits.length, 1);
+  assert.ok(Math.abs(hits[0] - 0.1) < 0.002);
+}
+{
+  const preview = new Round({ start: 0, bpm: 120, division: 1, bars: 4, delay: 0 });
+  [0, 0.52, 1, 1.52, 2].forEach((t) => preview.record(t));
+  const recent = preview.recentError(false);
+  assert.equal(Math.round(recent.error), 20);
+  assert.equal(Math.round(recent.last), -20);
+  assert.equal(recent.count, 4);
+  preview.record(3);
+  assert.equal(preview.recentError(false), null);
+  preview.hit(0.04);
+  preview.hit(0.48);
+  preview.hit(0.51);
+  assert.equal(preview.recentError(true).count, 2);
+  assert.equal(Math.round(preview.recentError(true).error), 25);
+  preview.hit(1.51);
+  assert.equal(preview.recentError(true).count, 1);
+}
+{
+  const ticks = Array.from({ length: 40 }, (_, i) => i / 2);
+  const hits = ticks.map((t, i) => t + 0.07 + (i === 10 ? 0.022 : i >= 32 ? 0.004 : 0));
+  const result = stability(ticks, hits);
+  assert.equal(Math.round(result.initial), 70);
+  assert.equal(Math.round(result.drift), 4);
+  assert.equal(Math.round(result.max), 22);
+  assert.equal(Math.round(result.p95), 4);
+  assert.equal(result.within, 23);
+  assert.equal(stability(ticks, hits.slice(1)), null);
+  assert.equal(stability(ticks, [...hits, 0.12]), null);
+}
 console.log('Attack, timing and calibration tests passed');

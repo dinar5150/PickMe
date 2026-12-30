@@ -137,6 +137,47 @@ class AttackDetector {
     return Math.max(0, result);
   }
 
+  // A transient in the overtones can fire the spectral detector even though
+  // the waveform keeps repeating across the entire candidate attack.
+  isSustained(frame) {
+    const raw = this.raw,
+      mask = raw.length - 1;
+    const stride = Math.max(1, Math.round(this.rate / 8000));
+    const begin = this.at - Math.round(0.02 * this.rate);
+    const middle = this.at - Math.round(0.004 * this.rate);
+    const end = Math.min(frame, this.at + Math.round(0.014 * this.rate));
+    if (begin < 0.018 * this.rate || end - this.at < 0.005 * this.rate) return false;
+    let power = 0;
+    for (let i = begin; i < middle; i += stride) power += raw[i & mask] ** 2;
+    if (power === 0) return false;
+    // Only trust a period when the previous cycles agree closely.
+    const lagStep = Math.max(1, Math.round(this.rate / 24000));
+    let best = power * 0.04,
+      period = 0;
+    for (let lag = Math.round(this.rate * 0.001); lag <= this.rate * 0.018; lag += lagStep) {
+      let error = 0;
+      for (let i = begin; i < middle; i += stride) {
+        error += (raw[i & mask] - raw[(i - lag) & mask]) ** 2;
+        if (error >= best) break;
+      }
+      if (error < best) {
+        best = error;
+        period = lag;
+      }
+    }
+    if (!period) return false;
+    // Check at full resolution across the onset. A real re-pick usually
+    // changes amplitude or phase even when the pitch stays the same.
+    let error = 0,
+      total = 0;
+    for (let i = middle; i <= end; i++) {
+      const now = raw[i & mask],
+        prior = raw[(i - period) & mask];
+      error += (now - prior) ** 2;
+      total += now * now + prior * prior;
+    }
+    return error < total * 0.013;
+  }
   // Positive log spectral flux against a short history of the ringing string.
   flux(floor, quiet) {
     const fft = this.spectrum;
@@ -191,6 +232,7 @@ class AttackDetector {
     }
     if (this.peak && center >= this.deadline) {
       this.peak = 0;
+      if (this.isSustained(frame)) return;
       this.last = this.at;
       return this.localize(frame, floor);
     }

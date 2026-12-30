@@ -1,5 +1,6 @@
 #demo,
 #calibrate,
+#checkLatency,
 #disconnect,
 #autoFloor,
 #autoDelay {
@@ -320,4 +321,32 @@ p {
   min-width: 0;
   color: var(--quiet);
   overflow: hidden;
+}
+#readoutSwap {
+  width: min(250px, 100%);
+  font-size: 13px;
+  color: #e0eadc;
+  background: #ffffff0a;
+  border: 1px solid #ffffff24;
+  border-radius: 20px;
+  padding: 6px 4px;
+  margin-top: 5px;
+  font-variant-numeric: tabular-nums;
+}
+#readoutSwap:hover {
+  background: #ffffff19;
+}
+.readout {
+  min-height: clamp(150px, calc(8.4vw + 66px), 186px);
+}
+
+#checkLatency {
+  width: 100%;
+  margin-top: 12px;
+}
+#checkLatency:hover {
+  background: var(--hover);
+}
+#stabilityInfo:empty {
+  display: none;
 }

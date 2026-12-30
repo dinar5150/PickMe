@@ -27,7 +27,7 @@ function controls() {
     busy = !!session || pending;
   for (const id of ['device', 'channel', 'division', 'bars', 'bpmInput', 'delay', 'threshold'])
     $(id).disabled = busy;
-  for (const id of ['autoFloor', 'calibrate', 'autoDelay', 'delay'])
+  for (const id of ['autoFloor', 'calibrate', 'checkLatency', 'autoDelay', 'delay'])
     $(id).disabled = !connected || busy;
   $('disconnect').hidden = !connected;
   $('demo').disabled = busy || connected;
@@ -41,6 +41,7 @@ function message(status, text) {
   $('advice').textContent = text;
 }
 function setDelay(kind, ms, info) {
+  $('stabilityInfo').textContent = '';
   correction = kind;
   $('delay').value = ms;
   const labels = { none: 'Без поправки', browser: 'Оценка', manual: 'Вручную', measured: 'Замер' };
@@ -251,6 +252,7 @@ function stop(text) {
   session = null;
   cancel();
   if (current?.round) report(current, ctx.currentTime);
+  if (current?.check) $('stabilityInfo').textContent = '';
   if (current?.clicks || current?.noise) {
     $('phase').textContent = 'Интервал между ударами';
     $('delta').textContent = '—';
@@ -277,7 +279,8 @@ function stop(text) {
 async function run(kind) {
   if (session || pending) return;
   const demo = kind === 'demo',
-    cal = kind === 'cal';
+    check = kind === 'check',
+    cal = kind === 'cal' || check;
   if (!demo && !stream) return;
   if (!demo && (!val('volume') || val('channel') >= channelCount)) {
     message('Проверьте вход', 'Включите громкость клика и выберите доступный канал входа.');
@@ -300,13 +303,22 @@ async function run(kind) {
   }
   if (id !== request) return;
   const first = ctx.currentTime + 0.35;
+  clearReading();
   $('dots').replaceChildren();
   $('delta').textContent = '—';
   if (cal) {
-    const clicks = [0, 0.73, 1.34, 2.18, 2.83, 3.63].map((t) => first + t);
-    session = { clicks, hits: [], end: clicks.at(-1) + 0.52 };
+    const clicks = check
+      ? Array.from({ length: 40 }, (_, i) => first + i * 0.5)
+      : [0, 0.73, 1.34, 2.18, 2.83, 3.63].map((t) => first + t);
+    session = { check, clicks, hits: [], end: clicks.at(-1) + 0.52 };
     $('phase').textContent = 'Задержка тракта';
-    message('Измерение', 'Не играйте. Шесть щелчков должны вернуться на выбранный вход.');
+    if (check) $('stabilityInfo').textContent = 'Не играйте. Дождитесь окончания проверки.';
+    message(
+      'Измерение',
+      check
+        ? 'Не играйте. Проверяем стабильность возврата клика.'
+        : 'Не играйте. Шесть щелчков должны вернуться на выбранный вход.',
+    );
     clicks.forEach((t) => click(t, true));
   } else {
     const bpm = bounded('bpmInput', 90),
@@ -371,15 +383,15 @@ function onAttack(at) {
   if (at >= r.end) return;
   const interval = r.record(at);
   const ms = s.aligned ? r.hit(at) : interval;
-  if (ms === null || (!s.aligned && ms === undefined)) {
+  if (!s.aligned && ms == null) {
+    clearReading();
     $('phase').textContent = 'Жду следующий удар';
     $('delta').textContent = '—';
     return;
   }
   if (ms === undefined) return;
-  $('phase').textContent =
-    $('legend').children[Math.abs(ms) <= 25 ? 1 : ms < 0 ? 0 : 2].textContent;
-  $('delta').innerHTML = (Math.round(ms) > 0 ? '+' : '') + Math.round(ms) + '<small>мс</small>';
+  reading = { ...r.recentError(s.aligned), aligned: s.aligned };
+  renderReading();
   const dot = document.createElement('i');
   dot.style.left = Math.max(0, Math.min(100, 50 + ms / 2)) + '%';
   dot.classList.toggle('good', Math.abs(ms) <= 25);
@@ -390,6 +402,35 @@ function onAttack(at) {
     .reverse()
     .forEach((d, i) => (d.style.opacity = 1 / (1 + i)));
 }
+// Keep the signed, per-attack measurement available even in the calmer view.
+let reading = null;
+let showLast = false;
+function clearReading() {
+  reading = null;
+  $('readoutSwap').hidden = true;
+}
+function renderReading() {
+  if (!reading) return;
+  const { last, error, count, aligned } = reading;
+  const label = aligned ? 'Последний удар' : 'Последний интервал';
+  const signed = format(last);
+  const mean = Math.round(error) + ' мс';
+  const button = $('readoutSwap');
+  button.hidden = false;
+  button.textContent = (showLast ? 'Средняя ошибка · ' + mean : label + ' · ' + signed) + '  ⇅';
+  button.setAttribute('aria-label', button.textContent + ' — показать крупно');
+  $('phase').textContent = showLast
+    ? $('legend').children[Math.abs(last) <= 25 ? 1 : last < 0 ? 0 : 2].textContent
+    : 'Средняя ошибка · ' + count + ' из 4';
+  const unit = document.createElement('small');
+  unit.textContent = 'мс';
+  const value = Math.round(showLast ? last : error);
+  $('delta').replaceChildren((showLast && value > 0 ? '+' : '') + String(value), unit);
+}
+$('readoutSwap').onclick = () => {
+  showLast = !showLast;
+  renderReading();
+};
 function showMode(aligned) {
   const labels = aligned ? ['Раньше', 'В долю', 'Позже'] : ['Короче', 'Ровно', 'Длиннее'];
   labels.forEach((v, i) => ($('legend').children[i].textContent = v));
@@ -469,6 +510,46 @@ function progress(now, rms) {
     return;
   }
   if (s.clicks) {
+    if (s.check) {
+      const remaining = Math.max(0, Math.ceil(s.end - now));
+      $('delta').textContent = remaining + ' с';
+      $('stabilityInfo').textContent = 'До конца проверки ' + remaining + ' с';
+      if (now < s.end) return;
+      const result = stability(s.clicks, s.hits);
+      stop();
+      if (!result) {
+        $('stabilityInfo').textContent =
+          'Есть пропуски или лишние атаки. Проверьте возврат и порог.';
+        message('Нет замера', 'Проверьте loopback. Поправка не изменилась.');
+        return;
+      }
+      const { initial, drift, p95, max, within, count } = result;
+      const signedMs = (v) => (Math.abs(v) < 0.05 ? 0 : v).toFixed(1);
+      const diff =
+        correction === 'manual' || correction === 'measured'
+          ? ' Разница с поправкой ' + signedMs(initial - val('delay')) + ' мс.'
+          : '';
+      $('stabilityInfo').textContent =
+        'Начальная задержка ' +
+        initial.toFixed(1) +
+        ' мс.' +
+        diff +
+        ' К концу изменилась на ' +
+        signedMs(drift) +
+        ' мс. В пределах ±1 мс от начальной — ' +
+        within +
+        ' из ' +
+        count +
+        '. Для 95% отклонение до ' +
+        p95.toFixed(1) +
+        ' мс, максимум ' +
+        max.toFixed(1) +
+        ' мс.';
+      $('phase').textContent = 'Разброс · 95% щелчков';
+      $('delta').textContent = p95.toFixed(1) + ' мс';
+      message('Проверено', 'Отключите возврат клика перед игрой. Поправка не изменилась.');
+      return;
+    }
     if (now < s.end) return;
     const result = estimateDelay(s.clicks, s.hits);
     stop();
@@ -572,6 +653,7 @@ $('channel').onchange = () => {
   $('detected').textContent = 'Атак · 0';
 };
 $('demo').onclick = () => run('demo');
+$('checkLatency').onclick = () => run('check');
 $('calibrate').onclick = () => run('cal');
 $('threshold').oninput = configure;
 $('autoFloor').onclick = () => {
@@ -582,6 +664,7 @@ $('autoFloor').onclick = () => {
   const start = ctx.currentTime + 0.35;
   session = { noise: [], start, end: start + 1.5 };
   $('phase').textContent = 'Заглушите струны';
+  clearReading();
   $('dots').replaceChildren();
   $('delta').textContent = '1.5 с';
   message('Шум входа', 'Не играйте до конца замера.');

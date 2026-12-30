@@ -37,6 +37,10 @@ with sync_playwright() as pw:
     )
     assert p.inner_text("#missed") == "1"
     assert p.inner_text("#extra") == "0"
+    assert "Последний удар" in p.inner_text("#readoutSwap")
+    p.click("#readoutSwap")
+    assert "Средняя ошибка" in p.inner_text("#readoutSwap")
+    p.click("#readoutSwap")
     p.click("#play")
     p.wait_for_function("!!stream && channelCount>0")
     p.evaluate("window.track=stream.getAudioTracks()[0]")
@@ -70,6 +74,11 @@ with sync_playwright() as pw:
     p.click("#calibrate")
     p.wait_for_function("document.querySelector('#status').textContent==='Измерено'")
     print("Loopback measured", p.input_value("#delay"), "ms")
+    measured = p.input_value("#delay")
+    p.click("#checkLatency")
+    p.wait_for_function("document.querySelector('#status').textContent==='Проверено'", timeout=30000)
+    print(p.inner_text("#stabilityInfo"))
+    assert p.input_value("#delay") == measured
     assert 55 <= int(p.input_value("#delay")) <= 150
     p.click("#play")
     p.wait_for_function(
@@ -105,6 +114,9 @@ with sync_playwright() as pw:
         osc.connect(inputBus);osc.start(t);osc.stop(t+.04);
     }}""")
     p.wait_for_function("document.querySelector('#status').textContent==='Готово'")
+    assert "Последний интервал" in p.inner_text("#readoutSwap")
+    p.set_viewport_size(dict(width=320, height=900))
+    assert p.evaluate("document.documentElement.scrollWidth<=innerWidth")
     assert int(p.inner_text("#intervalError").split()[0]) < 9
     p.click("#disconnect")
     assert not errors, errors

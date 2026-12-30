@@ -34,8 +34,21 @@ class Round {
       this.extra++;
       if (Math.abs(this.slots[i]) <= Math.abs(ms)) return;
     }
+    this.lastSlot = i;
     this.slots[i] = ms;
     return ms;
+  }
+  // Only for the live display. Do not mix gaps or duplicate slot candidates.
+  recentError(aligned) {
+    const values = aligned ? this.slots : this.intervals;
+    const end = aligned ? this.lastSlot : values.length - 1;
+    let count = 0,
+      total = 0;
+    for (let i = end; i >= 0 && count < 4 && values[i] !== null; i--) {
+      total += Math.abs(values[i]);
+      count++;
+    }
+    return count ? { last: values[end], error: total / count, count } : null;
   }
   summary(time) {
     const values = this.slots.filter((v) => v !== null);
@@ -59,12 +72,41 @@ class Round {
 }
 
 // Irregular spacing avoids confusing a steady rhythm with the calibration clicks.
-function estimateDelay(clicks, hits) {
+function clickDelays(clicks, hits) {
   const delays = [];
   for (const click of clicks) {
     const matches = hits.filter((t) => t >= click && t <= click + 0.4);
-    if (matches.length === 1) delays.push((matches[0] - click) * 1000);
+    delays.push(matches.length === 1 ? (matches[0] - click) * 1000 : null);
   }
+  return delays;
+}
+
+// Keep outliers in this diagnostic. Only the short calibration rejects them.
+function stability(clicks, hits) {
+  const values = clickDelays(clicks, hits);
+  if (values.length < 16 || values.includes(null) || hits.length !== clicks.length) return null;
+  const median8 = (block) => {
+    block.sort((a, b) => a - b);
+    return (block[3] + block[4]) / 2;
+  };
+  const initial = median8(values.slice(0, 8));
+  const drift = median8(values.slice(-8)) - initial;
+  const errors = values
+    .slice(8)
+    .map((ms) => Math.abs(ms - initial))
+    .sort((a, b) => a - b);
+  return {
+    initial,
+    drift,
+    p95: errors[Math.ceil(errors.length * 0.95) - 1],
+    max: errors.at(-1),
+    within: errors.filter((x) => x <= 1 + 1e-8).length,
+    count: errors.length,
+  };
+}
+
+function estimateDelay(clicks, hits) {
+  const delays = clickDelays(clicks, hits).filter((v) => v !== null);
   delays.sort((a, b) => a - b);
   const median = delays[Math.floor(delays.length / 2)];
   const good = delays.filter((d) => Math.abs(d - median) <= 9);
@@ -101,4 +143,4 @@ function rhythm(intervals) {
       : null;
   return { count: valid.length, error, drift, swing };
 }
-if (typeof module !== 'undefined') module.exports = { Round, estimateDelay, rhythm };
+if (typeof module !== 'undefined') module.exports = { Round, estimateDelay, rhythm, stability };
