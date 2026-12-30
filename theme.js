@@ -19,8 +19,10 @@
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
       <path fill="${color}" stroke="#211823" stroke-width="2.5" stroke-linejoin="round"
         d="M24 9 16.8 2.8Q16 2.1 15 2.6C8.5 5.6 2 11.6 4.1 19.1C7.2 29.8 16.6 41.4 22.2 45Q24 46.2 25.8 45C31.4 41.4 40.8 29.8 43.9 19.1C46 11.6 39.5 5.6 33 2.6Q32 2.1 31.2 2.8Z"/>
-      <path fill="#211823" fill-rule="evenodd"
-        d="M14 13H28C40 13 37 29 27 29H23L21 36 16 31 19 18H11ZM24 16.5V25L31.5 20.75Z"/>
+      <path fill="#211823"
+        d="M16 13Q18.5 13 18.5 17T16 21Q13.5 21 13.5 17T16 13ZM31 9Q32 15 38 16Q32 17 31 23Q30 17 24 16Q30 15 31 9Z"/>
+      <path fill="none" stroke="#211823" stroke-width="2.3" stroke-linecap="round"
+        d="M17 25Q24 33 31 25"/>
     </svg>`;
     return 'data:image/svg+xml,' + encodeURIComponent(svg);
   }
