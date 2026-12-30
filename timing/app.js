@@ -25,7 +25,7 @@ const bounded = (id, fallback) => {
 function controls() {
   const connected = !!stream,
     busy = !!session || pending;
-  for (const id of ['device', 'channel', 'division', 'bars', 'bpmInput', 'delay', 'threshold'])
+  for (const id of ['detectorMode', 'device', 'channel', 'division', 'bars', 'bpmInput', 'delay', 'threshold'])
     $(id).disabled = busy;
   for (const id of ['autoFloor', 'calibrate', 'checkLatency', 'autoDelay', 'delay'])
     $(id).disabled = !connected || busy;
@@ -87,6 +87,7 @@ function configure() {
     threshold: demo ? -40 : threshold,
     channel: demo ? 0 : val('channel'),
     step: session?.round?.step,
+    hybrid: !!session?.hybrid,
   });
 }
 function updateLevel(peak) {
@@ -109,11 +110,14 @@ async function audio() {
   }
   await ctx.resume();
   if (!worklet) {
-    await ctx.audioWorklet.addModule('timing/detector.js');
+    await ctx.audioWorklet.addModule('timing/detector.js?v=hybrid1');
     worklet = new AudioWorkletNode(ctx, 'pick-detector', { outputChannelCount: [1] });
     worklet.connect(ctx.destination);
     worklet.port.onmessage = ({ data }) => {
-      if (data.attack !== undefined) onAttack(data.attack);
+      if (data.attack !== undefined) {
+        if (session?.hybrid) session.hybrid.accept(data);
+        else onAttack(data.attack);
+      }
       else {
         updateLevel(data.peak);
         if (stream && data.channels && channelCount !== data.channels) {
@@ -249,6 +253,7 @@ function cancel() {
 }
 function stop(text) {
   const current = session;
+  current?.hybrid?.close();
   session = null;
   cancel();
   if (current?.round) report(current, ctx.currentTime);
@@ -328,6 +333,9 @@ async function run(kind) {
     const beat = 60 / bpm;
     const round = new Round({ start: first + beat * 4, bpm, division, bars, delay });
     session = { round, demo, first, beat, bars, division, end: round.end, leaks: new Set() };
+    if (!demo && $('detectorMode').value === 'hybrid') {
+      session.hybrid = startHybrid(session, ctx.sampleRate);
+    }
     configure();
     const label = demo ? 'Пример' : 'Чистый вход';
     session.aligned = demo || correction === 'manual' || correction === 'measured';
@@ -600,7 +608,7 @@ function progress(now, rms) {
   // Allow for peak confirmation (48 ms), FFT centering and onset backtracking.
   const scoredThrough = now - 0.08;
   const stats = report(s, scoredThrough);
-  if (scoredThrough < s.end) return;
+  if (scoredThrough < s.end || s.hybrid?.waiting()) return;
   stop();
   if (!s.aligned) {
     const advice =
@@ -714,6 +722,23 @@ document.addEventListener('keydown', (e) => {
     $('play').click();
   }
 });
+const detectorMode = $('detectorMode');
+function describeDetector() {
+  const hybrid = detectorMode.value === 'hybrid';
+  $('detectorName').textContent = hybrid ? 'Hybrid ML' : 'Classic DSP';
+  $('detectorHint').textContent = hybrid
+    ? 'Уточняет время атаки во время игры. Сомнительные удары сохраняют время DSP. Пример и калибровка работают в Classic DSP.'
+    : 'Исходная оценка времени атаки по сигналу гитары.';
+  $('hybridStatus').textContent = '';
+}
+try {
+  if (localStorage.getItem('pickme.detector') === 'hybrid') detectorMode.value = 'hybrid';
+} catch {}
+detectorMode.onchange = () => {
+  describeDetector();
+  try { localStorage.setItem('pickme.detector', detectorMode.value); } catch {}
+};
+describeDetector();
 volume(val('volume'));
 configure();
 controls();

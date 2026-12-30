@@ -7,7 +7,7 @@
     <link rel="icon" type="image/svg+xml" />
     <script src="theme.js"></script>
     <link rel="stylesheet" href="style.css" />
-    <link rel="stylesheet" href="timing/style.css" />
+    <link rel="stylesheet" href="timing/style.css?v=hybrid1" />
   </head>
   <body>
     <header>
@@ -129,6 +129,15 @@
               </select></label
             >
           </div>
+          <details id="detectorSettings">
+            <summary>Детектор <b id="detectorName">Classic DSP</b><span>⌄</span></summary>
+            <select id="detectorMode" aria-label="Детектор ударов">
+              <option value="classic">Classic DSP</option>
+              <option value="hybrid">Hybrid ML · эксперимент</option>
+            </select>
+            <p id="detectorHint">Исходная оценка времени атаки по сигналу гитары.</p>
+            <p id="hybridStatus"></p>
+          </details>
           <details id="latency">
             <summary>Задержка <b id="mode">Без поправки</b><span>⌄</span></summary>
             <p id="hardware">Подключите вход, чтобы увидеть данные браузера.</p>
@@ -221,6 +230,7 @@
     <script src="icons.js"></script>
     <script src="timing/score.js"></script>
     <script src="timing/calibration.js"></script>
-    <script src="timing/app.js"></script>
+    <script src="timing/hybrid.js"></script>
+    <script src="timing/app.js?v=hybrid1"></script>
   </body>
 </html>

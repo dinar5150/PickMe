@@ -354,3 +354,21 @@ p {
 #stabilityInfo:empty {
   display: none;
 }
+
+#detectorName {
+  margin-left: auto;
+  color: var(--text);
+  font-size: 13px;
+}
+#detectorSettings summary span {
+  margin-left: 0;
+}
+#detectorMode {
+  width: 100%;
+  margin-top: 8px;
+  padding: 0 6px;
+  font-size: 15px;
+}
+#hybridStatus:empty {
+  display: none;
+}

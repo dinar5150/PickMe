@@ -272,7 +272,11 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
         this.channel = 0;
         this.peak = 0;
         this.report = 0;
+        this.halfWindow = Math.ceil(sampleRate * 0.02) + 3;
+        this.window = new Float32Array(this.halfWindow * 2);
         this.port.onmessage = ({ data }) => {
+          if (this.hybrid !== data.hybrid || this.channel !== data.channel) this.pending = undefined;
+          this.hybrid = data.hybrid;
           this.floor = 10 ** (data.threshold / 20);
           if (this.channel !== data.channel) this.detector = new AttackDetector(sampleRate);
           this.channel = data.channel;
@@ -285,7 +289,19 @@ if (typeof AudioWorkletProcessor !== 'undefined') {
           for (let i = 0; i < samples.length; i++) {
             this.peak = Math.max(this.peak, Math.abs(samples[i]));
             const frame = this.detector.push(samples[i], currentFrame + i, this.floor);
-            if (frame !== undefined) this.port.postMessage({ attack: frame / sampleRate });
+            if (frame !== undefined) {
+              if (this.hybrid) this.pending = frame;
+              else this.port.postMessage({ attack: frame / sampleRate });
+            }
+            // Copy only confirmed candidates. postMessage clones the reusable window.
+            if (this.pending !== undefined && currentFrame + i >= this.pending + this.halfWindow) {
+              const raw = this.detector.raw;
+              const start = this.pending - this.halfWindow;
+              for (let j = 0; j < this.window.length; j++)
+                this.window[j] = raw[(start + j) & (raw.length - 1)];
+              this.port.postMessage({ attack: this.pending / sampleRate, samples: this.window });
+              this.pending = undefined;
+            }
           }
         }
         if (currentFrame >= this.report) {

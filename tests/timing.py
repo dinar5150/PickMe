@@ -30,6 +30,12 @@ with sync_playwright() as pw:
     for w in [320, 390, 731, 901, 1360]:
         p.set_viewport_size(dict(width=w, height=900))
         assert p.evaluate("document.documentElement.scrollWidth<=innerWidth"), w
+    assert p.input_value("#detectorMode") == "classic"
+    p.click("#detectorSettings summary")
+    p.select_option("#detectorMode", "hybrid")
+    p.reload()
+    assert p.input_value("#detectorMode") == "hybrid"
+    p.click("#detectorSettings summary")
     p.fill("#bpmInput", "180")
     p.click("#demo")
     p.wait_for_function(
@@ -99,12 +105,15 @@ with sync_playwright() as pw:
  }""")
     p.wait_for_function("document.querySelector('#status').textContent==='Готово'")
     print("Live test", p.inner_text("#accurate"), p.inner_text("#mean"))
+    print(p.inner_text("#hybridStatus"))
+    assert "Обработано" in p.inner_text("#hybridStatus")
     assert p.inner_text("#missed") == "0"
     assert p.inner_text("#extra") == "0"
     assert abs(int(p.inner_text("#mean").split()[0]) - 16) < 9
     p.fill("#delay", "48")
     p.press("#delay", "Tab")
     assert "Вручную" in p.inner_text("#mode")
+    p.select_option("#detectorMode", "classic")
     p.click("#autoDelay")
     p.click("#play")
     p.wait_for_function("!!session?.round")
