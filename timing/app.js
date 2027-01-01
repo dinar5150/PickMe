@@ -110,7 +110,7 @@ async function audio() {
   }
   await ctx.resume();
   if (!worklet) {
-    await ctx.audioWorklet.addModule('timing/detector.js?v=hybrid1');
+    await ctx.audioWorklet.addModule('timing/detector.js?v=onset2');
     worklet = new AudioWorkletNode(ctx, 'pick-detector', { outputChannelCount: [1] });
     worklet.connect(ctx.destination);
     worklet.port.onmessage = ({ data }) => {

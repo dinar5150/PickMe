@@ -103,20 +103,46 @@ class AttackDetector {
     }
     return Math.max(0, onset);
   }
+
+  // With a quiet lead-in, use the waveform rise as a stable reference. The
+  // strongest FFT hop may move between pick contact and the ringing note.
+  quietAttack(frame, floor) {
+    const raw = this.raw;
+    const mask = raw.length - 1;
+    const start = Math.max(0, this.at - Math.round(this.rate * 0.026));
+    const end = Math.min(frame, this.at + Math.round(this.rate * 0.018));
+    let peak = 0,
+      background = 0;
+    for (let i = start; i <= end; i++) {
+      const v = Math.abs(raw[i & mask]);
+      peak = Math.max(peak, v);
+      if (i < start + this.size * 2) background = Math.max(background, v);
+    }
+    if (peak < background * 8) return;
+    const threshold = Math.max(peak * 0.18, background * 2, floor * 0.25);
+    for (let i = start; i <= end; i++) {
+      if (Math.abs(raw[i & mask]) >= threshold) return i;
+    }
+  }
+
   // Locate the attack between FFT hops. A pick produces a sharp change in slope
   // even when a previous note is still ringing. No tempo or click time is used.
   localize(frame, floor) {
+    const early = this.quietAttack(frame, floor);
+    // With overlapping notes, search near the spectral peak. Do not shift
+    // the whole search window again based on the coarse slope estimate.
+    const anchor = early ?? this.at;
     const samples = this.raw;
     const mask = samples.length - 1;
     const width = Math.round(this.rate * 0.0004);
-    const radius = Math.round(this.rate * 0.014);
-    const start = Math.max(2, this.onset - radius);
-    const end = Math.min(frame - width, this.onset + radius);
+    const radius = Math.round(this.rate * (early === undefined ? 0.009 : 0.004));
+    const start = Math.max(2, anchor - radius);
+    const end = Math.min(frame - width, anchor + radius);
     const noise = floor * floor * 0.00015;
     let fast = 0,
       slow = 0,
-      best = 6,
-      result = this.onset;
+      best = early === undefined ? 3.5 : 6,
+      result = early ?? this.onset;
     // Warm up both envelopes before comparing the 0.4 ms and 6.4 ms energies.
     for (let i = Math.max(2, start - 24 * width); i <= end; i++) {
       const current = samples[i & mask];
@@ -178,6 +204,36 @@ class AttackDetector {
     }
     return error < total * 0.013;
   }
+
+  // A short broadband pop can have high flux even over a ringing string.
+  // Keep the candidate if it adds a sustained body after the initial burst.
+  isImpulse(frame, floor) {
+    const raw = this.raw;
+    const mask = raw.length - 1;
+    const span = 3 * this.size;
+    const split = this.at + 4 * this.size;
+    if (frame < split + span) return false;
+    let burst = 0,
+      high = 0;
+    for (let i = this.at - span; i < split; i++) {
+      const current = raw[i & mask];
+      const previous = raw[(i - 1) & mask];
+      burst += (current - previous) ** 2;
+      high += (current - 2 * previous + raw[(i - 2) & mask]) ** 2;
+    }
+    if (!burst || high < 2 * burst) return false;
+    let tail = 0,
+      before = 0,
+      after = 0;
+    for (let i = 0; i < span; i++) {
+      const v = raw[(split + i) & mask];
+      tail += (v - raw[(split + i - 1) & mask]) ** 2;
+      before += raw[(this.at - 2 * span + i) & mask] ** 2;
+      after += v * v;
+    }
+    return tail < burst * 0.02 && after < Math.max(before * 2, span * floor * floor);
+  }
+
   // Positive log spectral flux against a short history of the ringing string.
   flux(floor, quiet) {
     const fft = this.spectrum;
@@ -186,7 +242,7 @@ class AttackDetector {
       k = this.index;
     // Increase sensitivity during decay without lowering the user’s RMS floor.
     const scale = quiet ? 0.5 : 1;
-    const gain = 4 / (fft.n * Math.max(floor * 0.1, scale * this.level * 0.02, scale * 0.00045));
+    const gain = 4 / (fft.n * Math.max(floor * 0.1, scale * this.level * 0.006, scale * 0.00045));
     let sum = 0;
     for (let i = 1; i <= fft.bins; i++) {
       const magnitude = Math.sqrt(fft.real[i] ** 2 + fft.imag[i] ** 2);
@@ -210,7 +266,10 @@ class AttackDetector {
     this.levels[this.cursor] = this.level;
     this.cursor = (this.cursor + 1) % this.levels.length;
     const score = this.flux(floor, this.level < previousLevel * 0.75);
-    const threshold = Math.max(6, this.baseline * 3);
+    // A previous note can mask a weaker pick. Require a rise above the
+    // recent flux baseline even when the absolute cutoff is lower.
+    const ringing = previousLevel > floor * 3;
+    const threshold = ringing ? Math.max(5, this.baseline * 2.8) : Math.max(6, this.baseline * 3);
     this.baseline += 0.045 * (Math.min(score, threshold) - this.baseline);
     // The middle of the FFT window is the time of this analysis frame.
     const center = frame + 1 - this.spectrum.n / 2;
@@ -232,7 +291,7 @@ class AttackDetector {
     }
     if (this.peak && center >= this.deadline) {
       this.peak = 0;
-      if (this.isSustained(frame)) return;
+      if (this.isImpulse(frame, floor) || this.isSustained(frame)) return;
       this.last = this.at;
       return this.localize(frame, floor);
     }
